@@ -1,0 +1,128 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Florivo · Garmin</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:10px;background:#0c1828;color:#eef4ff;font:15px/1.4 system-ui,sans-serif}button,select,input{font:inherit;color:inherit;min-height:42px}button,select{border:1px solid #355070;border-radius:8px;background:#13243a;padding:0 9px}button:disabled{opacity:.4}h1{font-size:1.15rem;margin:.3rem 0}p{margin:.45rem 0}.sub{color:#a9bdd4}.nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;margin:10px 0}svg{width:100%;height:auto;display:block;touch-action:none;background:#08121f;border-radius:8px}svg text{fill:#baccdf;font:11px system-ui}output{display:block;font-variant-numeric:tabular-nums;min-height:2.8em;padding-top:6px}input[type=range]{width:100%}input[type=file]{display:block;width:100%;font-size:.88rem}ul{padding-left:1.2em}li{padding:3px 0}
+</style></head><body>
+<h1>Garmin · Нічний архів</h1>
+<label for="file">Вибрати приватний файл Garmin (.json)</label>
+<input type="file" id="file" accept=".json,application/json">
+<p class="sub">Дані відкриваються лише тут і не надсилаються на сервер. Після перезавантаження вибери файл знову.</p>
+<p id="status" role="status"></p>
+<div id="viewer" hidden>
+<div class="nav"><button id="prev" aria-label="Попередня ніч">←</button><select id="date" aria-label="Дата завершення ночі"></select><button id="next" aria-label="Наступна ніч">→</button></div>
+<p id="summary"></p>
+<div id="chart" hidden>
+<button id="all">Уся ніч</button> <button id="left" aria-label="Зсунути раніше">‹</button> <button id="right" aria-label="Зсунути пізніше">›</button>
+<output id="out" for="time"></output>
+<svg id="svg" viewBox="0 0 360 370" role="img" aria-label="Нічні графіки Garmin"></svg>
+<label for="time" class="sub">Один палець: час. Два пальці: масштаб і зсув.</label>
+<input type="range" id="time" step=".1">
+</div>
+<ul id="events" aria-label="Епізоди SpO₂ нижче 90%"></ul>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), svg=$('svg');
+const names=['Глибокий','Легкий','REM','Неспання'], stageColors=['#689bd7','#426e9d','#b598e2','#ecb478'];
+const modes=[['oxygen','SpO₂, %',75,100,'#58d3e4',1],['hrv','ВСР, мс',0,100,'#bc99f7',5],['battery','Body Battery',0,100,'#79d4a0',3]];
+const num=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
+const clockStr=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+function parse(raw){
+ const o=JSON.parse(raw);
+ if(o?.format!=='florivo-garmin-night-v1'||!Array.isArray(o.nights)||o.nights.length<1||o.nights.length>500)throw Error();
+ const out=new Map();
+ for(const n of o.nights){
+  if(!n||typeof n.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(n.date)||!Number.isFinite(Date.parse(n.date))||new Date(n.date).toISOString().slice(0,10)!==n.date||out.has(n.date))throw Error();
+  const safe={date:n.date,min:num(n.min,0,100)?n.min:null,avg:num(n.avg,0,100)?n.avg:null,at:typeof n.at==='string'?n.at.slice(0,200):'',events:[]};
+  for(const e of (Array.isArray(n.events)?n.events.slice(0,300):[]))if(Array.isArray(e)&&clockStr(e[0])&&clockStr(e[1])&&num(e[2],0,100)&&num(e[3],1,1500)&&num(e[4],0,1500))safe.events.push(e.slice(0,5));
+  if(n.series){
+   const s=n.series;
+   if(!num(s.start,-60,1440)||!num(s.end,s.start+1,s.start+1440)||!num(s.base,0,86399))throw Error();
+   const series={start:s.start,end:s.end,base:s.base,stages:[]};
+   for(const [k,,,hi] of modes){
+    series[k]=[];let last=-Infinity;
+    if(!Array.isArray(s[k]))continue;
+    if(s[k].length>1600)throw Error();
+    for(const p of s[k]){
+     if(!Array.isArray(p)||!num(p[0],s.start-.01,s.end+.01)||p[0]<=last||p[1]!==null&&!num(p[1],0,k==='hrv'?400:hi))throw Error();
+     series[k].push([p[0],p[1]]);last=p[0];
+    }
+   }
+   if(Array.isArray(s.stages)&&s.stages.length<=1000)for(const p of s.stages)if(Array.isArray(p)&&num(p[0],s.start,s.end)&&num(p[1],p[0],s.end)&&Number.isInteger(p[2])&&num(p[2],0,3))series.stages.push(p.slice(0,3));
+   safe.series=series;
+  }
+  out.set(n.date,safe);
+ }
+ return [...out.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
+let data=[],i=0,s,lo,hi,at,drag=null;
+const pointers=new Map(), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const clock=t=>{const sec=((s.base+Math.round(t*60))%86400+86400)%86400;return [sec/3600,sec%3600/60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')};
+const format=new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{
+ if(f.size>10_000_000)throw Error();
+ data=parse(await f.text());$('date').replaceChildren(...data.map((n,j)=>new Option(format.format(new Date(n.date))+(n.series?' · графік':''),j)));
+ $('viewer').hidden=false;$('status').textContent='Ночей в архіві: '+data.length;show(data.length-1);
+ }catch{$('status').textContent='Не вдалося прочитати архів Garmin. Перевір, чи вибрав правильний файл.';}finally{$('file').value='';}};
+function show(j){
+ i=clamp(j,0,data.length-1);const n=data[i];$('date').value=i;$('prev').disabled=i===0;$('next').disabled=i===data.length-1;
+ $('summary').textContent=n.min===null?'За цю ніч немає нічного SpO₂.':('Мін. SpO₂ '+n.min+'%'+(n.at?' · '+n.at:'')+(n.avg!==null?' · середнє Garmin '+n.avg+'%':''));
+ if(!n.series&&n.min!==null)$('summary').textContent+=' · лише підсумок, без повного графіка.';
+ $('events').replaceChildren(...n.events.map(([a,b,m,p,d])=>{const e=document.createElement('li');e.textContent=a+(a===b?'':'–'+b)+' · мін. '+m+'% · '+(p===1?'один вимір':p+' вимірів; '+d+' хв між точками');return e}));
+ s=n.series;$('chart').hidden=!s;if(!s)return;
+ at=s.start;view(s.start,s.end);
+}
+const px=t=>40+310*(t-lo)/(hi-lo);
+const tag=(x,y,t)=>'<text x="'+x+'" y="'+y+'">'+t+'</text>';
+function draw(){
+ let h='<defs><clipPath id="bounds"><rect x="40" y="0" width="310" height="350"/></clipPath></defs>';
+ for(const [j,[k,title,min,max,color,step]] of modes.entries()){
+  const top=22+j*95, bot=top+55, pts=s[k], floor=k==='oxygen'?Math.min(min,...pts.map(p=>p[1]??100)):min, ceil=k==='hrv'?Math.max(max,...pts.map(p=>p[1]??0)):max;
+  const y=v=>bot-55*(v-floor)/(ceil-floor);
+  h+=tag(40,top-7,title)+tag(4,top+4,ceil)+tag(4,bot,floor);
+  if(k==='oxygen')h+='<line x1="40" x2="350" y1="'+y(90)+'" y2="'+y(90)+'" stroke="#ff90a6" stroke-dasharray="5 4"/>';
+  if(!pts.some(p=>p[1]!==null)){h+=tag(50,top+29,'Немає вимірів');continue;}
+  let d='',last=null;
+  for(const [t,v] of pts){
+   if(t<lo-step*1.6||t>hi+step*1.6)continue;
+   if(v===null){last=null;continue;}
+   d+=(last===null||t-last>step*1.6?'M':'L')+px(t).toFixed(2)+','+y(v).toFixed(2)+' ';last=t;
+  }
+  h+='<g clip-path="url(#bounds)"><path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="1.5"/>';
+  if(k==='oxygen')for(const [t,v] of pts)if(v!==null&&v<90&&t>=lo&&t<=hi)h+='<circle cx="'+px(t)+'" cy="'+y(v)+'" r="2.3" fill="#ff90a6"/>';
+  h+='</g>';
+ }
+ h+=tag(40,307,'Стадії сну');
+ if(!s.stages.length) h+=tag(50,331,'Немає даних');
+ for(const [a,b,k] of s.stages)if(b>lo&&a<hi)h+='<rect x="'+px(Math.max(lo,a))+'" y="316" width="'+(px(Math.min(hi,b))-px(Math.max(lo,a)))+'" height="15" fill="'+stageColors[k]+'"/>';
+ for(let j=0;j<5;j++)h+=tag(40+j*71,358,clock(lo+(hi-lo)*j/4));
+ h+='<line id="cursor" y1="20" y2="337" stroke="#eaf4ff" opacity=".6"/>';
+ svg.innerHTML=h;pick(at);
+}
+function pick(t){
+ at=clamp(t,lo,hi);$('time').value=at;const c=$('cursor');c.setAttribute('x1',px(at));c.setAttribute('x2',px(at));
+ const values=modes.map(([k,label,,, ,step])=>{
+  let nearest=null;for(const p of s[k])if(nearest===null||Math.abs(p[0]-at)<Math.abs(nearest[0]-at))nearest=p;
+  return [label.split(',')[0],nearest&&nearest[1]!==null&&Math.abs(nearest[0]-at)<=step/2+.01?nearest:null];
+ });
+ const st=s.stages.find(p=>at>=p[0]&&at<p[1]);
+ $('out').textContent=clock(at)+' · '+values.map(([k,v])=>k+' '+(v?v[1]+(k==='SpO₂'?'%':' ('+clock(v[0])+')'):'—')).join(' · ')+(st?' · '+names[st[2]]:'');
+}
+function view(a,b){
+ const span=clamp(b-a,6,s.end-s.start);lo=clamp(a,s.start,s.end-span);hi=lo+span;
+ $('time').min=lo;$('time').max=hi;$('left').disabled=lo<=s.start+.0001;$('right').disabled=hi>=s.end-.0001;draw();
+}
+const frac=x=>{const r=svg.getBoundingClientRect();return clamp(((x-r.left)*360/r.width-40)/310,0,1);};
+const pair=()=>{const [a,b]=[...pointers.values()];return [frac((a+b)/2),Math.max(8,Math.abs(a-b))]};
+svg.onpointerdown=e=>{if(pointers.size>=2)return;pointers.set(e.pointerId,e.clientX);svg.setPointerCapture(e.pointerId);
+ if(pointers.size===2){const [x,d]=pair();drag=[lo+(hi-lo)*x,hi-lo,d];}else pick(lo+(hi-lo)*frac(e.clientX));};
+svg.onpointermove=e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,e.clientX);
+ if(drag&&pointers.size===2){const [x,d]=pair(),z=clamp(drag[1]*drag[2]/d,6,s.end-s.start),l=drag[0]-z*x;view(l,l+z);}else if(!drag)pick(lo+(hi-lo)*frac(e.clientX));};
+function stop(e){pointers.delete(e.pointerId);if(!pointers.size)drag=null;}
+svg.onpointerup=svg.onpointercancel=svg.onlostpointercapture=stop;
+$('prev').onclick=()=>show(i-1);$('next').onclick=()=>show(i+1);$('date').onchange=()=>show(Number($('date').value));
+$('time').oninput=()=>pick(Number($('time').value));$('all').onclick=()=>view(s.start,s.end);
+$('left').onclick=()=>view(lo-(hi-lo)/2,hi-(hi-lo)/2);$('right').onclick=()=>view(lo+(hi-lo)/2,hi+(hi-lo)/2);
+</script></body></html>
