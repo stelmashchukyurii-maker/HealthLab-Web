@@ -37,15 +37,27 @@ bindLegacy("prev",()=>{if(off<=0)navDay(-1)});bindLegacy("today",()=>{off=0;navD
  if(!f)return;
  const card=f.closest('details'), local=f.getAttribute('src');
  const revision='./garmin-view.html?v=0.3.82';
- const status=document.createElement('p'), auto=document.createElement('div');
+ const status=document.createElement('p'), auto=document.createElement('details'), full=document.createElement('button');
+ full.type='button';full.textContent='Відкрити графік на весь екран';full.disabled=true;full.style.cssText='min-height:46px;width:100%;padding:8px 12px;margin:4px 0 8px;border:1px solid #355070;border-radius:9px;background:#17344c;color:#fff;font:inherit';
+ auto.style.cssText='font-size:.85em;margin:.35em 0';f.hidden=true;f.style.display='none';
  status.setAttribute('role','status'); status.textContent='Архів HealthLab відкривається після входу.';
- card.insertBefore(status,f);card.insertBefore(auto,f);
+ card.insertBefore(full,f);card.insertBefore(status,f);card.insertBefore(auto,f);
+ const host=window.parent.document;
+ host.getElementById('florivoNightDialog')?.remove();
+ const dlg=host.createElement('dialog'), bar=host.createElement('div'), close=host.createElement('button'), screen=host.createElement('iframe');
+ dlg.id='florivoNightDialog';dlg.setAttribute('aria-label','Ніч / Сон');dlg.style.cssText='position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:#0c1828;color:#eef4ff;overflow:hidden';
+ bar.style.cssText='height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid #294461';bar.append('Ніч / Сон');close.type='button';close.textContent='Закрити ✕';close.style.cssText='min-height:40px;padding:0 10px;margin-left:auto;color:inherit;background:#17344c;border:1px solid #355070;border-radius:7px;font:inherit';bar.append(close);
+ screen.title='Нічні графіки Garmin';screen.setAttribute('sandbox','allow-scripts');screen.setAttribute('referrerpolicy','no-referrer');screen.style.cssText='display:block;width:100%;height:calc(100% - 48px);border:0';dlg.append(bar,screen);host.body.append(dlg);let privateView=null,wantOpen=false;
+ window.addEventListener('pagehide',()=>dlg.remove(),{once:true});
+ close.onclick=()=>dlg.close();dlg.addEventListener('close',()=>{screen.removeAttribute('srcdoc');screen.removeAttribute('src');full.focus();});
+ full.onclick=()=>{if(!privateView||dlg.open)return;screen.srcdoc=privateView;dlg.showModal();};
+ window.addEventListener('florivo-open-night',()=>{if(privateView){full.click();return;}wantOpen=true;card.open=true;open();});
  let generation=0,client=null,owner=null,lastArchive=null, busy=false;
- function reset(){generation++;busy=false;owner=null;lastArchive=null;auto.replaceChildren();
+ function reset(){generation++;busy=false;owner=null;lastArchive=null;auto.replaceChildren();privateView=null;full.disabled=true;if(dlg.open)dlg.close();screen.removeAttribute('srcdoc');
   f.removeAttribute('srcdoc');f.setAttribute('src',local);
  }
  function info(r){
-  const sub=document.createElement('p');sub.textContent=r;auto.replaceChildren(sub);
+  const head=document.createElement('summary'),sub=document.createElement('p');head.textContent='Дані автоматичного імпорту';sub.textContent=r;auto.replaceChildren(head,sub);
  }
  function apiReport(row){
   const d=row?.payload;if(!d)return;
@@ -77,12 +89,14 @@ bindLegacy("prev",()=>{if(off<=0)navDay(-1)});bindLegacy("today",()=>{off=0;navD
      if(!markup.includes('function loadArchive(raw)')||!markup.includes('connect-src')||!/\/body>\s*<\/html>\s*$/i.test(markup))throw Error('viewer version');
      const json=JSON.stringify({format:'florivo-garmin-night-v1',nights:rows.map(r=>r.payload)});
      const arg=JSON.stringify(json).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-     const boot='<scr'+'ipt>try{loadArchive('+arg+');}catch{}<\/scr'+'ipt>';
+     const boot='<scr'+'ipt>try{loadArchive('+arg+');document.body.classList.add("healthlab-screen");}catch{}<\/scr'+'ipt>';
      if(token!==generation)return;
-     f.removeAttribute('src');f.srcdoc=markup.replace(/<\/body>/i,()=>boot+'</body>');
-     lastArchive=tag;
+     const mobile='<style>body.healthlab-screen{padding:8px;font-size:14px}.healthlab-screen>h1,.healthlab-screen>label[for=file],.healthlab-screen>#file,.healthlab-screen>p.sub,.healthlab-screen>details,.healthlab-screen>#status{display:none}.healthlab-screen .nav{margin:0 0 6px}.healthlab-screen #summary{margin:2px 0 5px}.healthlab-screen output{min-height:2.4em}.healthlab-screen svg{max-height:55vh}.healthlab-screen #time{margin:0;min-height:34px}</style>';
+     privateView=markup.replace(/<\/head>/i,()=>mobile+'</head>').replace(/<\/body>/i,()=>boot+'</body>');
+     full.disabled=false;lastArchive=tag;
     }
-    status.textContent='HealthLab · '+rows.length+' збережених ночей. Файл вибирати не потрібно.';
+    f.hidden=true;f.style.display='none';status.textContent='HealthLab · '+rows.length+' збережених ночей. Файл вибирати не потрібно.';
+    if(wantOpen){wantOpen=false;full.click();}
    }else status.textContent='Ночей у HealthLab для цього входу поки немає.';
    const latest=await client.from('healthlab_garmin_night_v1').select('night_date,payload').eq('source','garmin_personal_api').order('night_date',{ascending:false}).limit(1);
    if(token!==generation)return;
@@ -99,8 +113,8 @@ bindLegacy("prev",()=>{if(off<=0)navDay(-1)});bindLegacy("today",()=>{off=0;navD
      if(token===generation&&!read.error&&read.data?.length)apiReport(read.data[0]);
     }
    }
-  }catch{if(token===generation)status.textContent='Не вдалося відкрити архів HealthLab. Можна відкрити локальну копію.';}
-  finally{if(token===generation)busy=false;}
+  }catch{if(token===generation){status.textContent=privateView?'Графіки доступні. Оновлення даних не вдалося.':'Не вдалося відкрити архів HealthLab. Можна відкрити локальну копію.';if(!privateView){f.hidden=false;f.style.display='block';}}}
+  finally{if(token===generation){busy=false;window.parent.dispatchEvent(new Event('florivo-night-settled'));}}
  }
  async function open(){
   try{
