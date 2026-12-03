@@ -9,6 +9,12 @@
 <label for="file">Вибрати приватний файл Garmin (.json)</label>
 <input type="file" id="file" accept=".json,application/json">
 <p class="sub">Дані відкриваються лише тут і не надсилаються на сервер. Після перезавантаження вибери файл знову.</p>
+<details><summary>Вставити архів або зберегти копію</summary>
+<label for="archiveText">Текст приватного архіву JSON</label>
+<textarea id="archiveText" spellcheck="false" autocomplete="off" rows="3" style="display:block;width:100%;font:inherit"></textarea>
+<button type="button" id="pasteLoad">Відкрити текст</button>
+<button type="button" id="saveArchive" disabled>Зберегти локальну копію</button>
+</details>
 <p id="status" role="status"></p>
 <div id="viewer" hidden>
 <div class="nav"><button id="prev" aria-label="Попередня ніч">←</button><select id="date" aria-label="Дата завершення ночі"></select><button id="next" aria-label="Наступна ніч">→</button></div>
@@ -61,10 +67,20 @@ let data=[],i=0,s,lo,hi,at,drag=null;
 const pointers=new Map(), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const clock=t=>{const sec=((s.base+Math.round(t*60))%86400+86400)%86400;return [sec/3600,sec%3600/60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')};
 const format=new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+function loadArchive(raw){
+ if(raw.length>10_000_000)throw Error();
+ data=parse(raw);$('date').replaceChildren(...data.map((n,j)=>new Option(format.format(new Date(n.date))+(n.series?' · графік':''),j)));
+ $('viewer').hidden=false;$('status').textContent='Ночей в архіві: '+data.length;$('saveArchive').disabled=false;show(data.length-1);
+}
+$('pasteLoad').onclick=()=>{try{loadArchive($('archiveText').value);$('archiveText').value='';}catch{$('status').textContent='Не вдалося прочитати архів Garmin.';}};
+$('saveArchive').onclick=()=>{
+ if(!data.length)return;
+ const file=new Blob([JSON.stringify({format:'florivo-garmin-night-v1',nights:data})],{type:'application/json'});
+ const a=document.createElement('a'),u=URL.createObjectURL(file);a.href=u;a.download='Garmin_nichnyi_arkhiv.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{
  if(f.size>10_000_000)throw Error();
- data=parse(await f.text());$('date').replaceChildren(...data.map((n,j)=>new Option(format.format(new Date(n.date))+(n.series?' · графік':''),j)));
- $('viewer').hidden=false;$('status').textContent='Ночей в архіві: '+data.length;show(data.length-1);
+ loadArchive(await f.text());
  }catch{$('status').textContent='Не вдалося прочитати архів Garmin. Перевір, чи вибрав правильний файл.';}finally{$('file').value='';}};
 function show(j){
  i=clamp(j,0,data.length-1);const n=data[i];$('date').value=i;$('prev').disabled=i===0;$('next').disabled=i===data.length-1;
