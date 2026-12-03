@@ -30,4 +30,90 @@ function pickDay(v){if(!v)return;const a=v.split("-").map(Number),d=new Date(a[0
 function navDay(delta){off=Math.min(0,off+delta);navDebug("LEGACY");load()}
 function bindLegacy(id,fn){const b=$(id);b.addEventListener("click",e=>{if(e.defaultPrevented)return;fn()})}
 bindLegacy("prev",()=>{if(off<=0)navDay(-1)});bindLegacy("today",()=>{off=0;navDebug("TODAY");load()});navDebug("BOOT");window.addEventListener("resize",()=>{const w=day();drawHealth(window.__lastHealth||{HR:[],RR:[],MOVEMENT:[]},w)});sb.auth.onAuthStateChange(()=>setTimeout(load,0));load();
-</script></body></html>
+</script>
+<script>
+(()=>{
+ const f=document.querySelector('iframe[title="Garmin · приватний нічний архів"]');
+ if(!f)return;
+ const card=f.closest('details'), local=f.getAttribute('src');
+ const revision='./garmin-view.html?v=0.3.82';
+ const status=document.createElement('p'), auto=document.createElement('div');
+ status.setAttribute('role','status'); status.textContent='Архів HealthLab відкривається після входу.';
+ card.insertBefore(status,f);card.insertBefore(auto,f);
+ let generation=0,client=null,owner=null,lastArchive=null, busy=false;
+ function reset(){generation++;busy=false;owner=null;lastArchive=null;auto.replaceChildren();
+  f.removeAttribute('srcdoc');f.setAttribute('src',local);
+ }
+ function info(r){
+  const sub=document.createElement('p');sub.textContent=r;auto.replaceChildren(sub);
+ }
+ function apiReport(row){
+  const d=row?.payload;if(!d)return;
+  const sleep=d.sleep?.minutes, avg=d.hrv?.average_ms, bat=d.battery?.charged,
+    ox=d.spo2?.hourly_count;
+  const parts=[];
+  if(Number.isFinite(sleep))parts.push('сон '+Math.floor(sleep/60)+' год '+sleep%60+' хв');
+  if(Number.isFinite(avg))parts.push('HRV '+avg+' мс');
+  if(Number.isFinite(bat))parts.push('Body Battery: заряд +'+bat);
+  if(Number.isFinite(ox))parts.push('SpO₂: '+ox+' погодинних значень за календарний день');
+  if(parts.length)info('Garmin API · '+row.night_date+' · '+parts.join(' · ')+'. Погодинні показники не замінюють детальний графік.');
+ }
+ async function current(session){
+  if(!session){reset();status.textContent='Увійди у Florivo, щоб відкрити архів HealthLab.';return;}
+  if(owner!==session.user.id){reset();owner=session.user.id;}
+  if(!card.open||busy)return;
+  const token=generation;busy=true;status.textContent=lastArchive?'HealthLab · приватні графіки':'Відкриваю приватні графіки…';
+  try{
+   const archived=await client.from('healthlab_garmin_night_v1').select('night_date,payload').eq('source','garmin_connect_chart').order('night_date',{ascending:false}).limit(400);
+   if(archived.error)throw archived.error;
+   if(token!==generation)return;
+   const rows=archived.data||[];
+   if(rows.length){
+    const tag=rows.map(x=>x.night_date).join(',');
+    if(tag!==lastArchive){
+     const view=await fetch(revision,{cache:'no-cache',credentials:'omit',redirect:'error'});
+     if(!view.ok)throw Error('viewer unavailable');
+     const markup=await view.text();
+     if(!markup.includes('function loadArchive(raw)')||!markup.includes('connect-src')||!/\/body>\s*<\/html>\s*$/i.test(markup))throw Error('viewer version');
+     const json=JSON.stringify({format:'florivo-garmin-night-v1',nights:rows.map(r=>r.payload)});
+     const arg=JSON.stringify(json).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+     const boot='<scr'+'ipt>try{loadArchive('+arg+');}catch{}<\/scr'+'ipt>';
+     if(token!==generation)return;
+     f.removeAttribute('src');f.srcdoc=markup.replace(/<\/body>/i,()=>boot+'</body>');
+     lastArchive=tag;
+    }
+    status.textContent='HealthLab · '+rows.length+' збережених ночей. Файл вибирати не потрібно.';
+   }else status.textContent='Ночей у HealthLab для цього входу поки немає.';
+   const latest=await client.from('healthlab_garmin_night_v1').select('night_date,payload').eq('source','garmin_personal_api').order('night_date',{ascending:false}).limit(1);
+   if(token!==generation)return;
+   if(!latest.error&&latest.data?.length)apiReport(latest.data[0]);
+   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Oslo',dateStyle:'short'}).format(new Date());
+   const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Oslo',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+   const key='florivo-garmin-attempt:'+session.user.id+':'+day;
+   if(hour>=8&&localStorage.getItem(key)!=='done'){
+    const sync=await client.functions.invoke('florivo-garmin-daily-v1',{body:{}});
+    if(token!==generation)return;
+    if(!sync.error&&sync.data?.ok){
+     localStorage.setItem(key,'done');
+     const read=await client.from('healthlab_garmin_night_v1').select('night_date,payload').eq('source','garmin_personal_api').order('night_date',{ascending:false}).limit(1);
+     if(token===generation&&!read.error&&read.data?.length)apiReport(read.data[0]);
+    }
+   }
+  }catch{if(token===generation)status.textContent='Не вдалося відкрити архів HealthLab. Можна відкрити локальну копію.';}
+  finally{if(token===generation)busy=false;}
+ }
+ async function open(){
+  try{
+   if(!client){
+    client=window.parent.supabaseClient;
+    if(client)client.auth.onAuthStateChange((_e,s)=>{if(!s)reset();setTimeout(()=>current(s),0);});
+   }
+   if(!client){status.textContent='Відкрий вкладку «День» з основного Florivo після входу.';return;}
+   const {data}=await client.auth.getSession();
+   await current(data?.session);
+  }catch{status.textContent='Не вдалося під’єднатися до HealthLab.';}
+ }
+ card.addEventListener('toggle',()=>{if(card.open)open();});
+})();
+</script>
+</body></html>
