@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Florivo: щоденник і календар",
-  "short_name": "Florivo+",
+  "name": "SpekiAndi: щоденник і календар",
+  "short_name": "SpekiAndi",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

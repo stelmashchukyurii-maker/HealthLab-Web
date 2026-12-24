@@ -1,4 +1,6 @@
-# Florivo
+# SpekiAndi
+
+Called Florivo until 2026-12-24. The folder, the address and the server names keep the old word so that links, sign-in and records go on working.
 
 Chat and calendar in one app. What is written in the chat is stored by the `florivo-chat-v1` server function in `hl_timeline_item`, and the calendar reads the same table.
 
