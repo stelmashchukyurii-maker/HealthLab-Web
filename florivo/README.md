@@ -6,5 +6,5 @@ Chat and calendar in one app. What is written in the chat is stored by the `flor
 
 - No build step. The service worker always asks the network first, so all files come from one release.
 - `vendor/supabase.js` is `@supabase/supabase-js` 2.121.0 (`dist/umd`), copied so that the app does not depend on a CDN.
-- Needs server version 0.5.0 or later (HealthLab repository, `deployment/candidates/florivo-chat-v27`).
+- Needs server version 0.6.0 or later (HealthLab repository, `deployment/candidates/florivo-chat-v28`, with its `install.sql`).
 - The older app in `florivo-chat/` is separate and unchanged.

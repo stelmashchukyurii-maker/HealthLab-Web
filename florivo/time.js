@@ -24,6 +24,9 @@ export function shiftMonth(day, n) {
 }
 export const say = (day, options) => new Intl.DateTimeFormat("uk-UA", { timeZone: "UTC", ...options }).format(new Date(`${day}T12:00:00Z`));
 
+// Estimated carbohydrates of a meal or drink.
+export const CARBS = { none: ["майже 0", "до 5 г"], low: ["мало", "до 30 г"], medium: ["середньо", "30–65 г"], high: ["багато", "понад 65 г"] };
+
 export function el(tag, props = {}, ...children) {
   const { dataset, ...rest } = props;
   const node = Object.assign(document.createElement(tag), rest);

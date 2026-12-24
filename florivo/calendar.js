@@ -1,7 +1,7 @@
-import { TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
+import { CARBS, TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
 
 const $ = id => document.getElementById(id);
-const FIELDS = "id,truth_kind,category,kind,title,amount,unit,start_at,end_at,time_precision,revision";
+const FIELDS = "id,truth_kind,category,kind,title,amount,unit,start_at,end_at,time_precision,carbs,revision";
 const KINDS = {
   food: ["їжа", "MEAL"], drink: ["напій", "MEAL"], water: ["вода", "MEAL"],
   supplement: ["добавка", "MEDICATION"], medication: ["ліки", "MEDICATION"], injection: ["укол", "MEDICATION"],
@@ -74,7 +74,7 @@ export function createCalendar({ db, onError }) {
   function row(x) {
     const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0];
     const time = x.time_precision === "day" ? "без часу" : (s.day === day ? s.time : "00:00") + (e ? `–${e.day === day ? e.time : "24:00"}` : "");
-    const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x)].filter(Boolean).join(" · ");
+    const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x), x.carbs && `вуглеводи: ${CARBS[x.carbs][0]}`].filter(Boolean).join(" · ");
     return el("li", {}, el("button", { type: "button", className: `item ${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, onclick: () => edit(x) },
       el("time", { textContent: time }), el("span", {}, el("strong", { textContent: x.title }), detail ? el("small", { textContent: detail }) : null)));
   }
@@ -89,6 +89,8 @@ export function createCalendar({ db, onError }) {
     f.truth.disabled = Boolean(x && !["PLAN", "FACT"].includes(x.truth_kind));
     f.amount.value = x?.amount == null ? "" : String(Number(x.amount)).replace(".", ",");
     f.unit.value = x?.unit ?? "";
+    f.carbs.value = x?.carbs ?? "";
+    showCarbs();
     f.date.value = x ? local(x.start_at).day : day;
     f.start.value = timed ? local(x.start_at).time : !x && day === today() ? local(Date.now()).time : "";
     f.end.value = x?.end_at ? local(x.end_at).time : "";
@@ -96,6 +98,9 @@ export function createCalendar({ db, onError }) {
     $("editError").textContent = "";
     $("editor").showModal();
   }
+
+  const hasCarbs = kind => ["food", "drink"].includes(kind);
+  const showCarbs = () => { $("carbsField").hidden = !hasCarbs($("editForm").elements.kind.value); };
 
   async function write(values) {
     const now = new Date().toISOString();
@@ -128,7 +133,7 @@ export function createCalendar({ db, onError }) {
     const sameKind = editing && kindOf(editing) === kind;
     const saved = await write({
       title: f.title.value.trim(), kind, category: sameKind ? editing.category : KINDS[kind][1], truth_kind: f.truth.disabled ? editing.truth_kind : f.truth.value,
-      amount, unit: amount === null ? null : f.unit.value.trim() || null, start_at: at,
+      amount, unit: amount === null ? null : f.unit.value.trim() || null, carbs: hasCarbs(kind) && f.carbs.value || null, start_at: at,
       end_at: end && end !== start ? toUtc(end < start ? shift(date, 1) : date, end) : null, time_precision: start ? "stated" : "day",
     });
     if (saved) { day = date; load(); }
@@ -139,6 +144,8 @@ export function createCalendar({ db, onError }) {
   }
 
   $("editForm").elements.kind.append(...Object.entries(KINDS).map(([value, [text]]) => el("option", { value, textContent: text })));
+  $("editForm").elements.kind.onchange = showCarbs;
+  $("editForm").elements.carbs.append(...Object.entries(CARBS).map(([value, [name, grams]]) => el("option", { value, textContent: `${name} (${grams})` })));
   $("prevMonth").onclick = () => open(shiftMonth(day, -1));
   $("nextMonth").onclick = () => open(shiftMonth(day, 1));
   $("prevDay").onclick = () => open(shift(day, -1));

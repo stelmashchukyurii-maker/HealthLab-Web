@@ -40,6 +40,11 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .mine time { display: block; text-align: right; font-size: 12px; color: #b9cbe6; }
 .answer { max-width: 92%; }
 .answer .plain { margin: 8px 8px 0 0; color: var(--accent); font-size: 14px; }
+.carbs { margin-top: 10px; font-size: 14px; color: var(--quiet); }
+.carbs div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
+.carbs button { border: 1px solid var(--line); border-radius: 10px; padding: 4px 2px; color: var(--text); }
+.carbs button[aria-pressed="true"] { background: var(--meal); border-color: var(--meal); color: var(--on-accent); font-weight: 600; }
+.carbs small { display: block; font-size: 11px; font-weight: 400; }
 .waiting { color: var(--quiet); }
 .pictures { display: flex; gap: 6px; flex-wrap: wrap; }
 .pictures img { width: 120px; border-radius: 8px; }

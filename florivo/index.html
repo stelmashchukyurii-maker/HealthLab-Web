@@ -30,9 +30,11 @@
     <form id="composer" class="composer">
       <div id="photos" class="photos" hidden></div>
       <button id="attach" class="icon" type="button" aria-label="Додати фото"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="camera" class="icon" type="button" aria-label="Сфотографувати"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
       <textarea id="text" rows="1" maxlength="4000" placeholder="Випив склянку води" aria-label="Повідомлення"></textarea>
       <button id="send" class="icon primary" aria-label="Надіслати"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       <input id="photoInput" type="file" accept="image/*" multiple hidden>
+      <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
     </form>
   </section>
 
@@ -75,6 +77,7 @@
       <label>Кількість<input name="amount" inputmode="decimal" autocomplete="off"></label>
       <label>Одиниця<input name="unit" maxlength="40" autocomplete="off"></label>
     </div>
+    <label id="carbsField">Вуглеводи, приблизно<select name="carbs"><option value="">невідомо</option></select></label>
     <label>Дата<input name="date" type="date" required></label>
     <div class="pair">
       <label>Початок<input name="start" type="time"></label>

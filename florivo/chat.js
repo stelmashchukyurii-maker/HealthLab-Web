@@ -1,8 +1,8 @@
-import { TZ, el, local, say, today } from "./time.js";
+import { CARBS, TZ, el, local, say, today } from "./time.js";
 
 const $ = id => document.getElementById(id);
 const PROJECT = "HEALTHLAB", BUCKET = "healthlab-event-photos";
-const MAX_PHOTOS = 3, MAX_BYTES = 8 * 1024 * 1024, MAX_SIDE = 1600;
+const MAX_PHOTOS = 3, MAX_BYTES = 8 * 1024 * 1024, MAX_SIDE = 1024;
 
 export function createChat({ db, url, key, onError, openDay, onSaved }) {
   let sending = false, photos = [], retry = null;
@@ -28,10 +28,43 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     const days = Array.isArray(turn.action_result?.diary_days) ? turn.action_result.diary_days : [];
     const pictures = el("div", { className: "pictures" });
     showPictures(pictures, turn.attachments);
+    const eaten = Array.isArray(turn.action_result?.diary_eaten) ? turn.action_result.diary_eaten : [];
     return el("article", { className: "turn" },
       el("div", { className: "mine" }, pictures, el("p", { textContent: turn.user_text }), el("time", { textContent: at.day === today() ? at.time : `${say(at.day, { day: "numeric", month: "short" })} ${at.time}` })),
-      el("div", { className: waiting && !turn.assistant_text ? "answer waiting" : "answer" }, el("p", { textContent: answer }),
+      el("div", { className: waiting && !turn.assistant_text ? "answer waiting" : "answer" }, el("p", { textContent: answer }), ...eaten.map(id => el("div", { className: "carbs", hidden: true, dataset: { id } })),
         ...days.map(d => el("button", { type: "button", className: "plain", textContent: `У календарі: ${d === today() ? "сьогодні" : say(d, { day: "numeric", month: "long" })}`, onclick: () => openDay(d) }))));
+  }
+
+  // The estimate lives in the calendar entry, so a correction made there shows here too.
+  async function showCarbs() {
+    const boxes = [...$("log").querySelectorAll(".carbs")];
+    if (!boxes.length) return;
+    const { data, error } = await db.from("hl_timeline_item").select("id,title,carbs,revision").in("id", boxes.map(b => b.dataset.id)).is("deleted_at", null);
+    if (error) return onError(`Оцінка вуглеводів не завантажилася: ${error.message}`);
+    const byId = new Map(data.map(x => [x.id, x]));
+    for (const box of boxes) drawCarbs(box, byId.get(box.dataset.id));
+  }
+
+  function drawCarbs(box, item) {
+    box.hidden = !item;
+    if (!item) return;
+    box.replaceChildren(el("span", { textContent: `${item.title}, вуглеводи:` }), el("div", { role: "group", ariaLabel: `Вуглеводи: ${item.title}` },
+      ...Object.entries(CARBS).map(([value, [name, grams]]) => el("button", { type: "button", ariaPressed: String(item.carbs === value), onclick: () => setCarbs(box, item, value) }, name, el("small", { textContent: grams })))));
+  }
+
+  async function setCarbs(box, item, carbs) {
+    if (item.carbs === carbs) return;
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    const { data, error } = await db.from("hl_timeline_item").update({ carbs, revision: item.revision + 1, updated_at: new Date().toISOString() })
+      .eq("id", item.id).eq("revision", item.revision).select("id,title,carbs,revision");
+    if (error) {
+      drawCarbs(box, item);
+      return onError(`Оцінку не змінено: ${error.message}`);
+    }
+    onError("");
+    // No row back means the entry was changed elsewhere meanwhile: show what it is now.
+    if (data.length) drawCarbs(box, data[0]); else await showCarbs();
+    onSaved();
   }
 
   async function showPictures(box, attachments) {
@@ -48,7 +81,9 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     try {
       const turns = await api("history");
       $("log").replaceChildren(...turns.map(turnNode));
-      if (!turns.length) $("log").append(el("p", { className: "none", textContent: "Напишіть перше повідомлення, наприклад: «Випив каву» або «Завтра працюю з 7 до 15»." }));
+      if (!turns.length) $("log").append(el("p", { className: "none", textContent: "Напишіть перше повідомлення, наприклад: «Випив каву» або «Завтра працюю з 7 до 15». Їжу можна просто сфотографувати." }));
+      toEnd();
+      await showCarbs();
       toEnd();
     } catch (error) {
       onError(`Чат не завантажився: ${error.message}`);
@@ -66,8 +101,8 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
     const canvas = el("canvas", { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.82));
-    return new File([blob], "photo.jpg", { type: "image/jpeg" });
+    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.7));
+    return new File([blob], "photo.jpg", { type: "image/jpeg", lastModified: file.lastModified });
   }
 
   function drawPhotos() {
@@ -84,7 +119,7 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
       const path = `${data.session.user.id}/florivo-chat/${id}/${i + 1}-photo.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
       const { error } = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: true });
       if (error) throw new Error(`фото не завантажилося: ${error.message}`);
-      done.push({ path, mime_type: file.type, name: file.name, size_bytes: file.size });
+      done.push({ path, mime_type: file.type, name: file.name, size_bytes: file.size, taken_at: new Date(file.lastModified).toISOString() });
     }
     return done;
   }
@@ -94,7 +129,7 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     const text = $("text").value.trim();
     if (sending || (!text && !photos.length)) return;
     sending = true;
-    $("send").disabled = $("attach").disabled = true;
+    $("send").disabled = $("attach").disabled = $("camera").disabled = true;
     onError("");
     // The same id on a repeated try, so the server never stores the message twice.
     const id = retry?.text === text ? retry.id : crypto.randomUUID();
@@ -111,6 +146,7 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
       photos = [];
       drawPhotos();
       pending.replaceWith(turnNode(turn));
+      await showCarbs();
       onSaved();
     } catch (error) {
       retry = { text, id };
@@ -120,7 +156,7 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
       onError(`Не надіслано: ${error.message}. Текст лишився в полі, спробуйте ще раз.`);
     } finally {
       sending = false;
-      $("send").disabled = $("attach").disabled = false;
+      $("send").disabled = $("attach").disabled = $("camera").disabled = false;
       toEnd();
     }
   }
@@ -136,16 +172,17 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("composer").requestSubmit(); }
   };
   $("attach").onclick = () => $("photoInput").click();
-  $("photoInput").onchange = async () => {
+  $("camera").onclick = () => $("cameraInput").click();
+  $("photoInput").onchange = $("cameraInput").onchange = async ({ target }) => {
     try {
-      const added = await Promise.all([...$("photoInput").files].slice(0, MAX_PHOTOS - photos.length).map(shrink));
+      const added = await Promise.all([...target.files].slice(0, MAX_PHOTOS - photos.length).map(shrink));
       photos.push(...added);
       retry = null;
       drawPhotos();
     } catch (error) {
       onError(`Фото не додано: ${error.message}`);
     } finally {
-      $("photoInput").value = "";
+      target.value = "";
     }
   };
 
