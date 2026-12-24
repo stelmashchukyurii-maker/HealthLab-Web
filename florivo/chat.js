@@ -1,0 +1,153 @@
+import { TZ, el, local, say, today } from "./time.js";
+
+const $ = id => document.getElementById(id);
+const PROJECT = "HEALTHLAB", BUCKET = "healthlab-event-photos";
+const MAX_PHOTOS = 3, MAX_BYTES = 8 * 1024 * 1024, MAX_SIDE = 1600;
+
+export function createChat({ db, url, key, onError, openDay, onSaved }) {
+  let sending = false, photos = [], retry = null;
+
+  async function api(name, params = {}, body = null) {
+    const { data } = await db.auth.getSession();
+    if (!data.session) throw new Error("потрібно увійти знову");
+    const target = `${url}/functions/v1/florivo-chat-v1?${new URLSearchParams({ api: name, ...params })}`;
+    const res = await fetch(target, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: `Bearer ${data.session.access_token}`, apikey: key, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    }).catch(() => { throw new Error("немає зв'язку із сервером"); });
+    const answer = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(answer?.error || `сервер відповів ${res.status}`);
+    return answer;
+  }
+
+  function turnNode(turn) {
+    const at = local(turn.occurred_at);
+    const waiting = turn.status === "working" && Date.now() - new Date(turn.occurred_at) < 120000;
+    const answer = turn.assistant_text || (waiting ? "Записую…" : "Відповідь не надійшла. Ваш текст збережено.");
+    const days = Array.isArray(turn.action_result?.diary_days) ? turn.action_result.diary_days : [];
+    const pictures = el("div", { className: "pictures" });
+    showPictures(pictures, turn.attachments);
+    return el("article", { className: "turn" },
+      el("div", { className: "mine" }, pictures, el("p", { textContent: turn.user_text }), el("time", { textContent: at.day === today() ? at.time : `${say(at.day, { day: "numeric", month: "short" })} ${at.time}` })),
+      el("div", { className: waiting && !turn.assistant_text ? "answer waiting" : "answer" }, el("p", { textContent: answer }),
+        ...days.map(d => el("button", { type: "button", className: "plain", textContent: `У календарі: ${d === today() ? "сьогодні" : say(d, { day: "numeric", month: "long" })}`, onclick: () => openDay(d) }))));
+  }
+
+  async function showPictures(box, attachments) {
+    for (const a of Array.isArray(attachments) ? attachments : []) {
+      if (!a?.path) continue;
+      const { data } = await db.storage.from(BUCKET).createSignedUrl(a.path, 3600);
+      if (data?.signedUrl) box.append(el("img", { src: data.signedUrl, alt: "Фото до повідомлення", loading: "lazy" }));
+    }
+  }
+
+  const toEnd = () => { $("log").scrollTop = $("log").scrollHeight; };
+
+  async function load() {
+    try {
+      const turns = await api("history");
+      $("log").replaceChildren(...turns.map(turnNode));
+      if (!turns.length) $("log").append(el("p", { className: "none", textContent: "Напишіть перше повідомлення, наприклад: «Випив каву» або «Завтра працюю з 7 до 15»." }));
+      toEnd();
+    } catch (error) {
+      onError(`Чат не завантажився: ${error.message}`);
+    }
+  }
+
+  async function shrink(file) {
+    if (!file.type.startsWith("image/")) throw new Error("можна додавати лише фото");
+    let image;
+    try { image = await createImageBitmap(file); } catch { image = null; }
+    if (!image) {
+      if (file.size > MAX_BYTES) throw new Error("фото більше 8 МБ");
+      return file;
+    }
+    const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+    const canvas = el("canvas", { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.82));
+    return new File([blob], "photo.jpg", { type: "image/jpeg" });
+  }
+
+  function drawPhotos() {
+    $("photos").querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src));
+    $("photos").hidden = !photos.length;
+    $("photos").replaceChildren(...photos.map((file, i) => el("button", { type: "button", ariaLabel: "Прибрати фото", onclick: () => { photos.splice(i, 1); retry = null; drawPhotos(); } },
+      el("img", { src: URL.createObjectURL(file), alt: "" }))));
+  }
+
+  async function upload(id) {
+    const { data } = await db.auth.getSession();
+    const done = [];
+    for (const [i, file] of photos.entries()) {
+      const path = `${data.session.user.id}/florivo-chat/${id}/${i + 1}-photo.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
+      const { error } = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: true });
+      if (error) throw new Error(`фото не завантажилося: ${error.message}`);
+      done.push({ path, mime_type: file.type, name: file.name, size_bytes: file.size });
+    }
+    return done;
+  }
+
+  async function send(event) {
+    event.preventDefault();
+    const text = $("text").value.trim();
+    if (sending || (!text && !photos.length)) return;
+    sending = true;
+    $("send").disabled = $("attach").disabled = true;
+    onError("");
+    // The same id on a repeated try, so the server never stores the message twice.
+    const id = retry?.text === text ? retry.id : crypto.randomUUID();
+    const pending = turnNode({ status: "working", occurred_at: new Date().toISOString(), user_text: text || "Фото" });
+    $("log").querySelector(":scope > .none")?.remove();
+    $("log").append(pending);
+    $("text").value = "";
+    fit();
+    toEnd();
+    try {
+      const attachments = await upload(id);
+      const { turn } = await api("send", {}, { project: PROJECT, timezone: TZ, client_request_id: id, text, attachments });
+      retry = null;
+      photos = [];
+      drawPhotos();
+      pending.replaceWith(turnNode(turn));
+      onSaved();
+    } catch (error) {
+      retry = { text, id };
+      pending.remove();
+      if (!$("text").value) $("text").value = text;
+      fit();
+      onError(`Не надіслано: ${error.message}. Текст лишився в полі, спробуйте ще раз.`);
+    } finally {
+      sending = false;
+      $("send").disabled = $("attach").disabled = false;
+      toEnd();
+    }
+  }
+
+  function fit() {
+    $("text").style.height = "auto";
+    $("text").style.height = `${Math.min($("text").scrollHeight, 140)}px`;
+  }
+
+  $("composer").onsubmit = send;
+  $("text").oninput = fit;
+  $("text").onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer: fine)").matches) { e.preventDefault(); $("composer").requestSubmit(); }
+  };
+  $("attach").onclick = () => $("photoInput").click();
+  $("photoInput").onchange = async () => {
+    try {
+      const added = await Promise.all([...$("photoInput").files].slice(0, MAX_PHOTOS - photos.length).map(shrink));
+      photos.push(...added);
+      retry = null;
+      drawPhotos();
+    } catch (error) {
+      onError(`Фото не додано: ${error.message}`);
+    } finally {
+      $("photoInput").value = "";
+    }
+  };
+
+  return { load, toEnd, clear: () => $("log").replaceChildren() };
+}

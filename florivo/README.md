@@ -1,0 +1,8 @@
+# Florivo
+
+Chat and calendar in one app. What is written in the chat is stored by the `florivo-chat-v1` server function in `hl_timeline_item`, and the calendar reads the same table.
+
+- No build step. The service worker always asks the network first, so all files come from one release.
+- `vendor/supabase.js` is `@supabase/supabase-js` 2.121.0 (`dist/umd`), copied so that the app does not depend on a CDN.
+- Needs server version 0.5.0 or later (HealthLab repository, `deployment/candidates/florivo-chat-v27`).
+- The older app in `florivo-chat/` is separate and unchanged.

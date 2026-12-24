@@ -1,0 +1,153 @@
+import { TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
+
+const $ = id => document.getElementById(id);
+const FIELDS = "id,truth_kind,category,kind,title,amount,unit,start_at,end_at,time_precision,revision";
+const KINDS = {
+  food: ["їжа", "MEAL"], drink: ["напій", "MEAL"], water: ["вода", "MEAL"],
+  supplement: ["добавка", "MEDICATION"], medication: ["ліки", "MEDICATION"], injection: ["укол", "MEDICATION"],
+  wake: ["пробудження", "WAKE"], sleep: ["сон", "SLEEP"], activity: ["активність", "TRAINING"],
+  symptom: ["самопочуття", "NOTE"], measurement: ["вимір", "NOTE"],
+  work: ["робота", "WORK"], appointment: ["зустріч", "APPOINTMENT"], travel: ["поїздка", "TRAVEL"], note: ["нотатка", "NOTE"],
+};
+// Entries made in the older app have a category but no kind.
+const FROM_CATEGORY = { MEAL: "food", MEDICATION: "medication", WAKE: "wake", SLEEP: "sleep", TRAINING: "activity", WORK: "work", APPOINTMENT: "appointment", DOCTOR: "appointment", TRAVEL: "travel" };
+const GROUP = { MEAL: "meal", MEDICATION: "med", WAKE: "sleep", SLEEP: "sleep", TRAINING: "move", WORK: "work", APPOINTMENT: "work", DOCTOR: "work", TRAVEL: "work", COURSE: "work" };
+const TRUTH = { PLAN: "план", INFERENCE: "висновок", RECOMMENDATION: "порада" };
+
+const kindOf = x => x.kind || FROM_CATEGORY[x.category] || "note";
+const groupOf = x => GROUP[x.category] || "note";
+const amountOf = x => x.amount === null ? "" : `${String(Number(x.amount)).replace(".", ",")}${x.unit ? ` ${x.unit}` : ""}`;
+
+export function createCalendar({ db, onError }) {
+  let day = today(), items = [], loads = 0, editing = null;
+
+  const gridStart = () => {
+    const first = `${day.slice(0, 7)}-01`;
+    return shift(first, -((new Date(`${first}T12:00:00Z`).getUTCDay() + 6) % 7));
+  };
+  const on = d => {
+    const from = toUtc(d, "00:00"), to = toUtc(shift(d, 1), "00:00");
+    return items.filter(x => {
+      const start = new Date(x.start_at).toISOString(), end = x.end_at && new Date(x.end_at).toISOString();
+      return start < to && (start >= from || (end && end > from));
+    });
+  };
+
+  async function load() {
+    const turn = ++loads, start = gridStart();
+    draw();
+    const { data, error } = await db.from("hl_timeline_item").select(FIELDS).eq("status", "ACTIVE").is("deleted_at", null)
+      .gte("start_at", toUtc(shift(start, -1), "00:00")).lt("start_at", toUtc(shift(start, 42), "00:00")).order("start_at").limit(1000);
+    if (turn !== loads) return;
+    if (error) return onError(`Календар не завантажився: ${error.message}`);
+    items = data;
+    draw();
+  }
+
+  function open(next) {
+    const sameMonth = next.slice(0, 7) === day.slice(0, 7);
+    day = next;
+    if (sameMonth) draw(); else load();
+  }
+
+  function draw() {
+    $("monthName").textContent = say(day, { month: "long", year: "numeric" }).replace(/\s*р\.$/, "");
+    const start = gridStart(), now = today();
+    const weeks = shift(start, 35).slice(0, 7) === day.slice(0, 7) ? 6 : 5;
+    $("grid").replaceChildren(...Array.from({ length: weeks * 7 }, (_, i) => {
+      const d = shift(start, i), list = on(d);
+      const dots = [...new Map(list.map(x => [`${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, x])).keys()].slice(0, 4);
+      const cell = el("button", { type: "button", className: "cell", onclick: () => open(d), ariaLabel: `${say(d, { day: "numeric", month: "long" })}, записів: ${list.length}` },
+        el("span", { textContent: Number(d.slice(8)) }), el("i", {}, ...dots.map(c => el("b", { className: c }))));
+      cell.classList.toggle("other", d.slice(0, 7) !== day.slice(0, 7));
+      cell.classList.toggle("now", d === now);
+      if (d === day) cell.setAttribute("aria-current", "date");
+      return cell;
+    }));
+
+    $("dayName").textContent = say(day, { weekday: "long", day: "numeric", month: "long" });
+    const list = on(day).sort((a, b) => (b.time_precision === "day") - (a.time_precision === "day"));
+    $("items").replaceChildren(...list.map(row));
+    if (!list.length) $("items").append(el("li", { className: "none", textContent: "На цей день записів немає." }));
+  }
+
+  function row(x) {
+    const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0];
+    const time = x.time_precision === "day" ? "без часу" : (s.day === day ? s.time : "00:00") + (e ? `–${e.day === day ? e.time : "24:00"}` : "");
+    const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x)].filter(Boolean).join(" · ");
+    return el("li", {}, el("button", { type: "button", className: `item ${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, onclick: () => edit(x) },
+      el("time", { textContent: time }), el("span", {}, el("strong", { textContent: x.title }), detail ? el("small", { textContent: detail }) : null)));
+  }
+
+  function edit(x) {
+    editing = x;
+    const f = $("editForm").elements, timed = x && x.time_precision !== "day";
+    $("editTitle").textContent = x ? "Запис" : "Новий запис";
+    f.title.value = x?.title ?? "";
+    f.kind.value = x ? kindOf(x) : "food";
+    f.truth.value = x?.truth_kind ?? (day > today() ? "PLAN" : "FACT");
+    f.truth.disabled = Boolean(x && !["PLAN", "FACT"].includes(x.truth_kind));
+    f.amount.value = x?.amount == null ? "" : String(Number(x.amount)).replace(".", ",");
+    f.unit.value = x?.unit ?? "";
+    f.date.value = x ? local(x.start_at).day : day;
+    f.start.value = timed ? local(x.start_at).time : !x && day === today() ? local(Date.now()).time : "";
+    f.end.value = x?.end_at ? local(x.end_at).time : "";
+    $("remove").hidden = !x;
+    $("editError").textContent = "";
+    $("editor").showModal();
+  }
+
+  async function write(values) {
+    const now = new Date().toISOString();
+    const q = editing
+      ? db.from("hl_timeline_item").update({ ...values, revision: editing.revision + 1, updated_at: now }).eq("id", editing.id).eq("revision", editing.revision)
+      : db.from("hl_timeline_item").insert({ ...values, timezone: TZ, source_type: "USER" });
+    $("save").disabled = $("remove").disabled = true;
+    const { data, error } = await q.select("id");
+    $("save").disabled = $("remove").disabled = false;
+    if (error || !data.length) {
+      $("editError").textContent = error ? `Не збережено: ${error.message}` : "Запис уже змінено в іншому місці. Закрийте вікно й відкрийте його ще раз.";
+      load();
+      return false;
+    }
+    $("editor").close();
+    return true;
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    const f = $("editForm").elements, date = f.date.value, start = f.start.value, end = f.end.value;
+    const amount = f.amount.value.trim() ? Number(f.amount.value.trim().replace(",", ".")) : null;
+    const fail = text => { $("editError").textContent = text; };
+    if (!f.title.value.trim()) return fail("Напишіть, що це.");
+    if (amount !== null && !(amount > 0)) return fail("Кількість має бути числом, більшим за нуль.");
+    if (end && !start) return fail("Щоб указати кінець, потрібен і початок.");
+    const at = toUtc(date, start || "12:00");
+    if (f.truth.value === "FACT" && (start ? new Date(at) > new Date(Date.now() + 5 * 60000) : date > today())) return fail("Цей час ще не настав. Виберіть «план».");
+    const kind = f.kind.value;
+    const sameKind = editing && kindOf(editing) === kind;
+    const saved = await write({
+      title: f.title.value.trim(), kind, category: sameKind ? editing.category : KINDS[kind][1], truth_kind: f.truth.disabled ? editing.truth_kind : f.truth.value,
+      amount, unit: amount === null ? null : f.unit.value.trim() || null, start_at: at,
+      end_at: end && end !== start ? toUtc(end < start ? shift(date, 1) : date, end) : null, time_precision: start ? "stated" : "day",
+    });
+    if (saved) { day = date; load(); }
+  }
+
+  async function remove() {
+    if (await write({ deleted_at: new Date().toISOString() })) load();
+  }
+
+  $("editForm").elements.kind.append(...Object.entries(KINDS).map(([value, [text]]) => el("option", { value, textContent: text })));
+  $("prevMonth").onclick = () => open(shiftMonth(day, -1));
+  $("nextMonth").onclick = () => open(shiftMonth(day, 1));
+  $("prevDay").onclick = () => open(shift(day, -1));
+  $("nextDay").onclick = () => open(shift(day, 1));
+  $("today").onclick = () => open(today());
+  $("add").onclick = () => edit(null);
+  $("cancel").onclick = () => $("editor").close();
+  $("remove").onclick = remove;
+  $("editForm").onsubmit = save;
+
+  return { load, open };
+}

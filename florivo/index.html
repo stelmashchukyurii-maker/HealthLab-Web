@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b111c">
+<title>Florivo</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="login" class="login" hidden>
+  <h1>Florivo</h1>
+  <p>Пишіть, що їли, пили чи приймали. Кожен запис стає на свій день і час у календарі.</p>
+  <form id="loginForm">
+    <label for="email">Ваш email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button class="primary">Надіслати посилання для входу</button>
+  </form>
+  <p id="loginStatus" role="status"></p>
+</main>
+
+<div id="app" class="app" hidden>
+  <p id="banner" class="banner" role="status" hidden></p>
+
+  <section id="chat" class="view" aria-label="Чат">
+    <div id="log" class="log" aria-live="polite"></div>
+    <form id="composer" class="composer">
+      <div id="photos" class="photos" hidden></div>
+      <button id="attach" class="icon" type="button" aria-label="Додати фото"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <textarea id="text" rows="1" maxlength="4000" placeholder="Випив склянку води" aria-label="Повідомлення"></textarea>
+      <button id="send" class="icon primary" aria-label="Надіслати"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <input id="photoInput" type="file" accept="image/*" multiple hidden>
+    </form>
+  </section>
+
+  <section id="calendar" class="view" aria-label="Календар" hidden>
+    <div class="scroll">
+      <header class="month">
+        <button id="prevMonth" class="icon" aria-label="Попередній місяць"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h1 id="monthName"></h1>
+        <button id="nextMonth" class="icon" aria-label="Наступний місяць"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button id="today" class="plain">Сьогодні</button>
+      </header>
+      <div class="week" aria-hidden="true"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span>нд</span></div>
+      <div id="grid" class="grid"></div>
+      <header class="day">
+        <button id="prevDay" class="icon" aria-label="Попередній день"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h2 id="dayName"></h2>
+        <button id="nextDay" class="icon" aria-label="Наступний день"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </header>
+      <ol id="items" class="items"></ol>
+      <button id="add" class="plain wide">Додати запис</button>
+      <p class="foot"><span id="version"></span> <button id="signOut" class="link">Вийти</button></p>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Чат</button>
+    <button data-view="calendar"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Календар</button>
+  </nav>
+</div>
+
+<dialog id="editor">
+  <form id="editForm" method="dialog">
+    <h2 id="editTitle"></h2>
+    <label>Що<input name="title" maxlength="200" required autocomplete="off"></label>
+    <div class="pair">
+      <label>Вид<select name="kind"></select></label>
+      <label>Це<select name="truth"><option value="FACT">уже було</option><option value="PLAN">план</option></select></label>
+    </div>
+    <div class="pair">
+      <label>Кількість<input name="amount" inputmode="decimal" autocomplete="off"></label>
+      <label>Одиниця<input name="unit" maxlength="40" autocomplete="off"></label>
+    </div>
+    <label>Дата<input name="date" type="date" required></label>
+    <div class="pair">
+      <label>Початок<input name="start" type="time"></label>
+      <label>Кінець<input name="end" type="time"></label>
+    </div>
+    <p id="editError" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="remove" type="button" class="danger">Видалити</button>
+      <button id="cancel" type="button" class="plain">Закрити</button>
+      <button id="save" class="primary">Зберегти</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="./vendor/supabase.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
