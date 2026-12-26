@@ -1,6 +1,6 @@
 // Always asks the network first, so every file comes from the same release. The cache is only for opening offline.
 const CACHE = "florivo-app";
-const FILES = ["./", "./style.css", "./app.js", "./time.js", "./chat.js", "./chart.js", "./calendar.js", "./vendor/supabase.js", "./manifest.webmanifest", "./icon-192.png"];
+const FILES = ["./", "./style.css", "./app.js", "./time.js", "./chat.js", "./chart.js", "./charts.js", "./calendar.js", "./vendor/supabase.js", "./manifest.webmanifest", "./icon-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))));

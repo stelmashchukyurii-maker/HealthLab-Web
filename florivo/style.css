@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   --ground: #0b111c; --panel: #141d2c; --line: #26344a; --text: #edf2fa; --quiet: #9fb0c8; --accent: #5b9dff; --on-accent: #06101f; --bad: #ff8f85;
-  --meal: #f2b155; --med: #c79bff; --sleep: #7fb4ff; --move: #5fd3a2; --work: #ff9d7a; --note: #9fb0c8;
+  --meal: #f2b155; --med: #c79bff; --sleep: #7fb4ff; --move: #5fd3a2; --work: #ff9d7a; --note: #9fb0c8; --garmin: #338ced; --whoop: #e76624;
   font: 16px/1.45 system-ui, "Roboto", sans-serif;
 }
 * { box-sizing: border-box; }
@@ -33,7 +33,12 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .tabs button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 8px 0; color: var(--quiet); font-size: 13px; }
 .tabs [aria-current] { color: var(--accent); }
 
-p.version { text-align: center; color: var(--quiet); font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.top { position: relative; display: grid; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
+.top .version { text-align: center; color: var(--quiet); font-size: 12px; }
+.top .icon { position: absolute; right: 8px; top: -2px; color: var(--accent); }
+.quick { position: absolute; left: 8px; display: flex; }
+.quick button { padding: 0 8px; font-size: 13px; color: var(--accent); }
+.top svg { width: 18px; height: 18px; }
 .log { flex: 1; overflow-y: auto; padding: 16px; overscroll-behavior: contain; }
 .turn { display: grid; gap: 8px; margin-bottom: 20px; }
 .turn p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -47,10 +52,26 @@ p.version { text-align: center; color: var(--quiet); font-size: 12px; padding: 6
 .carbs button[aria-pressed="true"] { background: var(--meal); border-color: var(--meal); color: var(--on-accent); font-weight: 600; }
 .carbs small { display: block; font-size: 11px; font-weight: 400; }
 .chart { margin-top: 10px; font-size: 13px; color: var(--quiet); }
+#charts { width: min(640px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 auto; border: 0; border-radius: 0; background: var(--ground); padding: calc(8px + env(safe-area-inset-top)) 16px 16px; }
+#charts header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.switch { display: flex; gap: 6px; }
+.switch button { border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
+.switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+#chartBox { display: grid; gap: 16px; }
+.pages { display: grid; gap: 8px; margin-top: 20px; }
+.pages a { display: grid; place-items: center; min-height: 44px; color: var(--accent); text-decoration: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+.stages { display: flex; gap: 2px; height: 22px; margin-top: 6px; }
+.stages i:first-child { border-radius: 4px 0 0 4px; }
+.stages i:last-child { border-radius: 0 4px 4px 0; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; }
+.facts dd { margin: 0; font-size: 19px; color: var(--text); }
 .chart svg { display: block; width: 100%; height: auto; stroke-width: 2; touch-action: pan-y; }
 .chart text { fill: var(--quiet); stroke: none; font-size: 10px; }
 .chart .rule { stroke: var(--line); stroke-width: 1; }
 .chart .cursor { stroke: var(--quiet); stroke-width: 1; }
+.chart .bar { stroke: none; }
 .chart circle { stroke: var(--ground); }
 .chartHead { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text); font-variant-numeric: tabular-nums; }
 .waiting { color: var(--quiet); }
