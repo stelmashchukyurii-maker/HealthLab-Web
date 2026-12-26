@@ -45,6 +45,13 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .carbs button { border: 1px solid var(--line); border-radius: 10px; padding: 4px 2px; color: var(--text); }
 .carbs button[aria-pressed="true"] { background: var(--meal); border-color: var(--meal); color: var(--on-accent); font-weight: 600; }
 .carbs small { display: block; font-size: 11px; font-weight: 400; }
+.chart { margin-top: 10px; font-size: 13px; color: var(--quiet); }
+.chart svg { display: block; width: 100%; height: auto; stroke-width: 2; touch-action: pan-y; }
+.chart text { fill: var(--quiet); stroke: none; font-size: 10px; }
+.chart .rule { stroke: var(--line); stroke-width: 1; }
+.chart .cursor { stroke: var(--quiet); stroke-width: 1; }
+.chart circle { stroke: var(--ground); }
+.chartHead { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text); font-variant-numeric: tabular-nums; }
 .waiting { color: var(--quiet); }
 .pictures { display: flex; gap: 6px; flex-wrap: wrap; }
 .pictures img { width: 120px; border-radius: 8px; }

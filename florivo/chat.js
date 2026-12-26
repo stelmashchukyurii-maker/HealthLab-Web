@@ -1,4 +1,5 @@
 import { CARBS, TZ, el, local, say, today } from "./time.js";
+import { drawChart } from "./chart.js";
 
 const $ = id => document.getElementById(id);
 const PROJECT = "HEALTHLAB", BUCKET = "healthlab-event-photos";
@@ -28,10 +29,12 @@ export function createChat({ db, url, key, onError, openDay, onSaved }) {
     const days = Array.isArray(turn.action_result?.diary_days) ? turn.action_result.diary_days : [];
     const pictures = el("div", { className: "pictures" });
     showPictures(pictures, turn.attachments);
+    const chart = turn.action_result?.chart, graph = chart?.day && Array.isArray(chart.metrics) ? el("div", { className: "chart" }) : null;
+    if (graph) drawChart(db, graph, chart).then(() => { if (graph.parentElement?.parentElement === $("log").lastElementChild) toEnd(); });
     const eaten = Array.isArray(turn.action_result?.diary_eaten) ? turn.action_result.diary_eaten : [];
     return el("article", { className: "turn" },
       el("div", { className: "mine" }, pictures, el("p", { textContent: turn.user_text }), el("time", { textContent: at.day === today() ? at.time : `${say(at.day, { day: "numeric", month: "short" })} ${at.time}` })),
-      el("div", { className: waiting && !turn.assistant_text ? "answer waiting" : "answer" }, el("p", { textContent: answer }), ...eaten.map(id => el("div", { className: "carbs", hidden: true, dataset: { id } })),
+      el("div", { className: waiting && !turn.assistant_text ? "answer waiting" : "answer" }, el("p", { textContent: answer }), graph, ...eaten.map(id => el("div", { className: "carbs", hidden: true, dataset: { id } })),
         ...days.map(d => el("button", { type: "button", className: "plain", textContent: `У календарі: ${d === today() ? "сьогодні" : say(d, { day: "numeric", month: "long" })}`, onclick: () => openDay(d) }))));
   }
 
