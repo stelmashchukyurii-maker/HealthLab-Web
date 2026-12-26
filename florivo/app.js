@@ -1,8 +1,9 @@
 import { createCalendar } from "./calendar.js";
 import { createCharts } from "./charts.js";
 import { createChat } from "./chat.js";
+import { createMealTimer } from "./timer.js";
 
-const VERSION = "1.3.1";
+const VERSION = "1.4.0";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 
@@ -11,7 +12,9 @@ const db = window.supabase.createClient(URL_BASE, KEY);
 const onError = text => { $("banner").textContent = text; $("banner").hidden = !text; };
 
 const calendar = createCalendar({ db, onError });
-const chat = createChat({ db, url: URL_BASE, key: KEY, onError, onSaved: () => calendar.load(), openDay: day => { show("calendar"); calendar.open(day); } });
+const openDay = day => { show("calendar"); calendar.open(day); };
+const timer = createMealTimer({ db, box: $("mealTimer"), onOpen: openDay });
+const chat = createChat({ db, url: URL_BASE, key: KEY, onError, onSaved: () => { calendar.load(); timer.load(); }, openDay });
 
 const charts = createCharts({ db });
 
@@ -19,7 +22,7 @@ function show(view) {
   for (const id of ["chat", "calendar"]) $(id).hidden = id !== view;
   document.querySelectorAll(".tabs button").forEach(b => b.toggleAttribute("aria-current", b.dataset.view === view));
   localStorage.setItem("florivo-view", view);
-  if (view === "chat") chat.toEnd(); else calendar.load();
+  if (view === "chat") { chat.toEnd(); timer.load(); } else calendar.load();
 }
 
 let user;
@@ -30,7 +33,7 @@ function signedIn(session) {
   $("login").hidden = Boolean(user);
   $("app").hidden = !user;
   onError("");
-  if (!user) { charts.close(); return chat.clear(); }
+  if (!user) { charts.close(); timer.clear(); return chat.clear(); }
   show(localStorage.getItem("florivo-view") === "calendar" ? "calendar" : "chat");
   chat.load();
 }
@@ -44,7 +47,7 @@ $("loginForm").onsubmit = async e => {
   const { error } = await db.auth.signInWithOtp({ email: $("email").value.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
   $("loginStatus").textContent = error ? `Не вдалося: ${error.message}` : "Лист надіслано. Відкрийте посилання з нього на цьому пристрої.";
 };
-document.addEventListener("visibilitychange", () => { if (!document.hidden && user) { calendar.load(); charts.refresh(); if (!$("text").value) chat.load(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && user) { calendar.load(); timer.load(); charts.refresh(); if (!$("text").value) chat.load(); } });
 addEventListener("offline", () => onError("Немає інтернету. Записи не надсилаються."));
 addEventListener("online", () => onError(""));
 navigator.serviceWorker?.register("./sw.js", { updateViaCache: "none" });
