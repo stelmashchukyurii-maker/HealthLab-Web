@@ -73,7 +73,8 @@ export function createCalendar({ db, onError }) {
 
   function row(x) {
     const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0];
-    const time = x.time_precision === "day" ? "без часу" : (s.day === day ? s.time : "00:00") + (e ? `–${e.day === day ? e.time : "24:00"}` : "");
+    // Equal start and end: only the end is known so far.
+    const time = x.time_precision === "day" ? "без часу" : x.end_at === x.start_at ? `до ${s.time}` : (s.day === day ? s.time : "00:00") + (e ? `–${e.day === day ? e.time : "24:00"}` : "");
     const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x), x.carbs && `вуглеводи: ${CARBS[x.carbs][0]}`].filter(Boolean).join(" · ");
     return el("li", {}, el("button", { type: "button", className: `item ${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, onclick: () => edit(x) },
       el("time", { textContent: time }), el("span", {}, el("strong", { textContent: x.title }), detail ? el("small", { textContent: detail }) : null)));

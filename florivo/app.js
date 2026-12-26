@@ -2,7 +2,7 @@ import { createCalendar } from "./calendar.js";
 import { createCharts } from "./charts.js";
 import { createChat } from "./chat.js";
 
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 

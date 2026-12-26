@@ -79,9 +79,13 @@ export async function loadDay(db, day) {
   return { day, night: night.data, battery: g("body_battery"), pulse: g("heart_rate"), nightPulse: [...g("heart_rate", shift(day, -1)), ...g("heart_rate")], hrv: g("hrv"), oxygen: g("spo2_hourly"), whoopPulse: w("heart_rate"), whoopHrv: w("hrv_rmssd") };
 }
 
-export function dayCharts(d) {
+export function dayCharts(d, only = "") {
   const from = start(d.day), to = start(shift(d.day, 1));
   const axis = { from, to, ticks: [0, 6, 12, 18, 24].map(h => [from + h * 3600, h]), label: clock, gap: 1800 };
+  if (only === "whoop") return [
+    plot({ ...axis, name: "Пульс, WHOOP", unit: " уд/хв", lines: pair([], d.whoopPulse) }),
+    plot({ ...axis, name: "HRV, WHOOP", unit: " мс", lines: pair([], d.whoopHrv) }),
+  ].filter(Boolean);
   return [
     plot({ ...axis, name: "Body Battery", min: 0, max: 100, lines: [{ source: "garmin", points: d.battery }] }),
     plot({ ...axis, name: "Пульс", unit: " уд/хв", lines: pair(d.pulse, d.whoopPulse) }),
@@ -138,9 +142,9 @@ export async function trendCharts(db) {
 }
 
 // The charts under an answer in the chat.
-export async function drawChart(db, box, { day }) {
+export async function drawChart(db, box, { day, source }) {
   try {
-    const d = await loadDay(db, day), charts = dayCharts(d);
+    const d = await loadDay(db, day), charts = dayCharts(d, source);
     if (!charts.length) { box.textContent = "Для графіка ще немає даних."; return; }
     box.replaceChildren(el("p", { textContent: day === today() ? "Сьогодні" : say(day, { day: "numeric", month: "long" }) }), ...charts);
   } catch (error) {
