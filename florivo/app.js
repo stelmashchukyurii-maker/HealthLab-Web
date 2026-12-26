@@ -1,7 +1,7 @@
 import { createCalendar } from "./calendar.js";
 import { createChat } from "./chat.js";
 
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 
@@ -32,7 +32,7 @@ function signedIn(session) {
   chat.load();
 }
 
-$("version").textContent = `SpekiAndi ${VERSION}`;
+document.querySelectorAll(".version").forEach(x => { x.textContent = `SpekiAndi ${VERSION}`; });
 document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => show(b.dataset.view); });
 $("signOut").onclick = () => db.auth.signOut({ scope: "local" });
 $("loginForm").onsubmit = async e => {
