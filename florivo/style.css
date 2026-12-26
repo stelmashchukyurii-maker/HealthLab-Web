@@ -39,7 +39,11 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .quick { position: absolute; left: 8px; display: flex; }
 .quick button { padding: 0 8px; font-size: 13px; color: var(--accent); }
 .top svg { width: 18px; height: 18px; }
-.mealTimer { display: grid; gap: 6px; width: 100%; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 14px; text-align: left; font-variant-numeric: tabular-nums; }
+.mealTimer { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
+#mealTime { flex: 1; min-width: 0; display: grid; gap: 6px; padding: 8px 0; font-size: 14px; text-align: left; font-variant-numeric: tabular-nums; }
+#bell { color: var(--quiet); }
+#bell[aria-pressed="true"] { color: var(--meal); }
+#bell[aria-pressed="true"] path:first-child { fill: currentColor; }
 .since { display: flex; justify-content: space-between; gap: 12px; }
 .since > :last-child { color: var(--quiet); }
 .marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 12px; color: var(--quiet); }

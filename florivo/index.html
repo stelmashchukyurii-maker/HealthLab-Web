@@ -31,7 +31,10 @@
       <p class="version"></p>
       <button data-open="" class="icon" aria-label="Графіки"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-4M12 16V6M17 16V9"/></svg></button>
     </header>
-    <button id="mealTimer" class="mealTimer" type="button" hidden></button>
+    <div id="mealTimer" class="mealTimer" hidden>
+      <button id="mealTime" type="button"></button>
+      <button id="bell" class="icon" type="button" hidden><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></button>
+    </div>
     <div id="log" class="log" aria-live="polite"></div>
     <form id="composer" class="composer">
       <div id="photos" class="photos" hidden></div>
