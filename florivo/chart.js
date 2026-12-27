@@ -11,8 +11,9 @@ function svg(tag, attributes, text) {
 }
 
 // lines: [{ source, points: [[x, y], ...] }] on one scale. ticks: [[x, text], ...]. A pause longer than gap is left empty.
+// shade: [[from, to], ...] is coloured behind the line.
 // bars draws columns instead of a line. Touching the chart shows the value under the finger.
-function plot({ name, unit = "", lines, from, to, ticks, min, max, step = 10, height = 104, gap = Infinity, bars = false, label, number = Math.round }) {
+export function plot({ name, unit = "", lines, from, to, ticks, min, max, step = 10, height = 104, gap = Infinity, bars = false, label, number = Math.round, shade = [], scale = true }) {
   lines = lines.map(l => ({ ...l, points: l.points.filter(p => p[1] !== null && p[0] >= from && p[0] <= to) })).filter(l => l.points.length);
   if (!lines.length) return null;
   const values = lines.flatMap(l => l.points.map(p => p[1]));
@@ -20,7 +21,8 @@ function plot({ name, unit = "", lines, from, to, ticks, min, max, step = 10, he
   const under = Math.floor(Math.min(...values) / step) * step, low = Math.min(min ?? under, under), high = max !== undefined && Math.max(...values) <= max ? max : Math.max(low + step, Math.ceil(Math.max(...values) / step) * step);
   const x = t => LEFT + (t - from) / (to - from) * (W - LEFT - RIGHT), y = v => TOP + (high - v) / (high - low) * (height - TOP - BOTTOM);
   const root = svg("svg", { viewBox: `0 0 ${W} ${height}`, role: "img", "aria-label": `${name}: від ${number(Math.min(...values))} до ${number(Math.max(...values))}${unit}` });
-  for (const v of [low, (low + high) / 2, high]) root.append(svg("line", { x1: LEFT, x2: W - RIGHT, y1: y(v), y2: y(v), class: "rule" }), svg("text", { x: LEFT - 5, y: y(v) + 3.5, "text-anchor": "end" }, String(Math.round(v * 10) / 10).replace(".", ",")));
+  for (const [a, b] of shade) root.append(svg("rect", { x: x(Math.max(a, from)), width: Math.max(1, x(Math.min(b, to)) - x(Math.max(a, from))), y: TOP, height: height - TOP - BOTTOM, class: "asleep" }));
+  for (const v of scale ? [low, (low + high) / 2, high] : []) root.append(svg("line", { x1: LEFT, x2: W - RIGHT, y1: y(v), y2: y(v), class: "rule" }), svg("text", { x: LEFT - 5, y: y(v) + 3.5, "text-anchor": "end" }, String(Math.round(v * 10) / 10).replace(".", ",")));
   ticks.forEach(([t, text]) => root.append(svg("text", { x: Math.min(x(t), W - (String(text).length > 2 ? 15 : 12)), y: height - 4, "text-anchor": "middle" }, text)));
   const cursor = svg("line", { y1: TOP, y2: height - BOTTOM, class: "cursor", visibility: "hidden" });
   root.append(cursor);
@@ -61,7 +63,7 @@ function key(name, color) {
   return el("span", {}, mark, name);
 }
 
-const clock = t => local(t * 1000).time;
+export const clock = t => local(t * 1000).time;
 const start = day => Date.parse(toUtc(day, "00:00")) / 1000;
 const pair = (garmin, whoop) => [{ source: "garmin", points: garmin }, { source: "whoop", points: whoop }];
 
@@ -93,7 +95,7 @@ export function dayCharts(d, only = "") {
 }
 
 const STAGES = [["deep_minutes", "глибокий", "#338ced"], ["light_minutes", "легкий", "#00a888"], ["rem_minutes", "REM", "#9887ef"], ["awake_minutes", "без сну", "#d28e05"]];
-const hours = m => m >= 60 ? `${Math.floor(m / 60)} год ${m % 60} хв` : `${m} хв`;
+export const hours = m => m >= 60 ? `${Math.floor(m / 60)} год${m % 60 ? ` ${m % 60} хв` : ""}` : `${m} хв`;
 export function nightCharts(d) {
   const n = d.night, out = [];
   if (n?.sleep_minutes) {
@@ -106,7 +108,7 @@ export function nightCharts(d) {
       bar.append(part);
       list.append(key(`${name} ${hours(n[field])}`, color));
     }
-    out.push(el("div", {}, el("div", { className: "chartHead" }, el("span", { textContent: "Сон" }), el("output", { textContent: hours(n.sleep_minutes) })), bar, list));
+    out.push(el("div", {}, el("div", { className: "chartHead" }, el("span", { textContent: "Сон за Garmin" }), el("output", { textContent: hours(n.sleep_minutes) })), bar, list));
     const facts = [["Оцінка сну", n.sleep_score], ["HRV", n.hrv_night, " мс"], ["Пульс спокою", n.resting_heart_rate], ["Стрес уві сні", n.sleep_stress], ["Сатурація", n.night_average, "%"], ["Найнижча", n.night_minimum, "%"]];
     out.push(el("dl", { className: "facts" }, ...facts.filter(f => f[1] !== null).map(([name, v, unit = ""]) => el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: `${Math.round(v)}${unit}` })))));
   }
