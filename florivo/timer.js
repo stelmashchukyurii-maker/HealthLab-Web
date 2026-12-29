@@ -1,10 +1,10 @@
 import { el, local, today } from "./time.js";
 
-const HOUR = 3600000, MARKS = [1, 2, 3], SHOWN = 24 * HOUR;
+const HOUR = 3600000, MARKS = [1, 2, 3, 4], SHOWN = 24 * HOUR;
 const span = ms => { const m = Math.floor(ms / 60000), h = Math.floor(m / 60); return [h ? `${h} год` : "", m % 60 || !h ? `${m % 60} хв` : ""].filter(Boolean).join(" "); };
 
 // Counts from the newest meal in the calendar: a new meal starts it again, and a time corrected there moves it.
-// After the last mark only the line with the time stays, until the next meal.
+// The strip fills with colour up to the last mark. After it only the line with the time stays, until the next meal.
 export function createMealTimer({ db, box, onOpen }) {
   let meal = null;
 
@@ -12,15 +12,13 @@ export function createMealTimer({ db, box, onOpen }) {
     const passed = meal ? Math.max(0, Date.now() - Date.parse(meal.start_at)) : SHOWN;
     box.hidden = passed >= SHOWN;
     if (box.hidden) return;
+    box.style.setProperty("--done", `${passed < MARKS.at(-1) * HOUR ? passed / MARKS.at(-1) / HOUR * 100 : 0}%`);
     const next = MARKS.find(h => passed < h * HOUR);
     box.replaceChildren(...[
       el("span", { className: "since" }, el("span", {}, "Після їжі ", el("strong", { textContent: span(passed) })),
         el("span", { textContent: next ? `${next} год через ${span(Math.ceil((next * HOUR - passed) / 60000) * 60000)}` : `їли о ${local(meal.start_at).time}` })),
-      next && el("span", { className: "marks" }, ...MARKS.map(h => {
-        const part = el("span", { className: passed >= h * HOUR ? "past" : "" }, el("i"), `${h} год, ${local(Date.parse(meal.start_at) + h * HOUR).time}`);
-        part.style.setProperty("--done", `${Math.min(1, Math.max(0, passed / HOUR - h + 1)) * 100}%`);
-        return part;
-      })),
+      next && el("span", { className: "marks" }, ...MARKS.map(h =>
+        el("span", { className: passed >= h * HOUR ? "past" : "" }, `${h} год`, el("small", { textContent: local(Date.parse(meal.start_at) + h * HOUR).time })))),
     ].filter(Boolean));
   }
 

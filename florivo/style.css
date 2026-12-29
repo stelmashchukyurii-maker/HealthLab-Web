@@ -39,12 +39,14 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .quick { position: absolute; left: 8px; display: flex; }
 .quick button { padding: 0 8px; font-size: 13px; color: var(--accent); }
 .top svg { width: 18px; height: 18px; }
-.mealTimer { display: grid; gap: 6px; width: 100%; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 14px; text-align: left; font-variant-numeric: tabular-nums; }
-.since { display: flex; justify-content: space-between; gap: 12px; }
-.since > :last-child { color: var(--quiet); }
-.marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 12px; color: var(--quiet); }
-.marks i { display: block; height: 4px; border-radius: 2px; margin-bottom: 3px; background: linear-gradient(to right, var(--meal) var(--done), var(--line) var(--done)); }
-.marks .past { color: var(--text); }
+.mealTimer { display: grid; align-content: center; width: 100%; padding: 0; border-bottom: 1px solid var(--line); font-size: 14px; text-align: left; font-variant-numeric: tabular-nums; background: linear-gradient(to right, #6b4a17 var(--done), transparent var(--done)); }
+.since { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; }
+.since > :last-child { color: #c9d4e4; }
+.marks { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 12px; color: #c9d4e4; }
+.marks span { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 5px; padding: 0 6px 6px 0; border-right: 1px solid #5f7190; }
+.marks span:last-child { border-right: 0; }
+.marks small { font-size: 12px; }
+.marks .past { color: var(--text); font-weight: 600; }
 .log { flex: 1; overflow-y: auto; padding: 16px; overscroll-behavior: contain; }
 .turn { display: grid; gap: 8px; margin-bottom: 20px; }
 .turn p { white-space: pre-wrap; overflow-wrap: anywhere; }

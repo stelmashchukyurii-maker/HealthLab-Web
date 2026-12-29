@@ -9,6 +9,6 @@ Chat and calendar in one app. What is written in the chat is stored by the `flor
 - Needs server version 0.8.0 or later (HealthLab repository, `deployment/candidates/florivo-chat-v30`, with its `install.sql`).
 - The small button at the top of the chat opens the charts (`charts.js`, drawn by `chart.js`). They read `garmin_morning_night_v1`, `garmin_series_v1` and `hl_signal_day_v1` as the signed-in owner. Links to other chart pages come from the private table `hl_chart_page_v1`, never from this public repository.
 - The «Сон» tab (`sleep.js`) shows every sleep of a day from `hl_sleep_v1`, counted hourly by our own algorithm from WHOOP, over pulse and movement. A row runs from 15:00 to 15:00.
-- The strip at the top of the chat (`timer.js`) counts from the newest meal in `hl_timeline_item`, with marks at 1, 2 and 3 hours, then only the time since the meal stays until the next one (24 hours at most).
+- The strip at the top of the chat (`timer.js`) counts from the newest meal in `hl_timeline_item`, fills with colour for 4 hours with a mark at each, then only the time since the meal stays until the next one (24 hours at most).
 - The older app in `florivo-chat/` is separate and unchanged.
 - Chrome counts this address as part of the older dashboard at the site root when that one is installed (its scope is the whole site), and then offers to open the dashboard instead of installing SpekiAndi. Install SpekiAndi first, or remove the dashboard's icon before.
