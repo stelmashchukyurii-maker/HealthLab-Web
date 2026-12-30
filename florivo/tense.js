@@ -1,16 +1,10 @@
 import { clock } from "./chart.js";
+import { STILL, median } from "./dayPulse.js";
 import { local, shift } from "./time.js";
 
 // Tense stretches of a day: the hand is still, yet the pulse stays far above the night's. The numbers are those of the
 // day's notifications (hl_still_pulse_v1 and hl_day_alert_due_v1 on the server); change them together.
-const BIN = 300, WINDOW = 8, STILL = 0.028, ASLEEP = 0.01, ABOVE = 27, SHORTEST = 1200;
-const median = v => { const s = [...v].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
-
-export async function loadTense(db, day) {
-  const { data, error } = await db.from("hl_signal_day_v1").select("day,signal,points").in("day", [shift(day, -2), shift(day, -1), day])
-    .eq("source", "whoop").in("signal", ["heart_rate", "movement"]).in("method", ["MEAN_5M", "MEAN_ABS_DIFF_5M"]);
-  return error ? [] : tense(data, day);
-}
+const BIN = 300, WINDOW = 8, ASLEEP = 0.01, ABOVE = 27, SHORTEST = 1200;
 
 export function tense(rows, day) {
   const bins = d => {

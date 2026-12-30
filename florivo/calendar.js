@@ -1,5 +1,6 @@
 import { loadSensors, sensorRows } from "./sensors.js";
-import { loadTense } from "./tense.js";
+import { loadPulse, mealPulse, motion } from "./dayPulse.js";
+import { tense } from "./tense.js";
 import { CARBS, TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
 
 const $ = id => document.getElementById(id);
@@ -21,7 +22,7 @@ const groupOf = x => GROUP[x.category] || "note";
 const amountOf = x => x.amount === null ? "" : `${String(Number(x.amount)).replace(".", ",")}${x.unit ? ` ${x.unit}` : ""}`;
 
 export function createCalendar({ db, onError, onChart }) {
-  let day = today(), items = [], sensors = null, tense = new Map(), loads = 0, editing = null;
+  let day = today(), items = [], sensors = null, pulses = new Map(), meals = new Map(), loads = 0, editing = null;
 
   const gridStart = () => {
     const first = `${day.slice(0, 7)}-01`;
@@ -37,7 +38,7 @@ export function createCalendar({ db, onError, onChart }) {
 
   async function load() {
     const turn = ++loads, start = gridStart();
-    tense = new Map();
+    pulses = new Map();
     draw();
     loadSensors(db, start, shift(start, 41)).then(found => { if (turn === loads) { sensors = found; draw(); } });
     const { data, error } = await db.from("hl_timeline_item").select(FIELDS).eq("status", "ACTIVE").is("deleted_at", null)
@@ -72,11 +73,17 @@ export function createCalendar({ db, onError, onChart }) {
     $("dayName").textContent = say(day, { weekday: "long", day: "numeric", month: "long" });
     const list = on(day).sort((a, b) => (b.time_precision === "day") - (a.time_precision === "day"));
     // The pulse of one day is large, so it is fetched for the open day only.
-    if (!tense.has(day) && day <= now) {
-      const asked = day, store = tense.set(asked, []);
-      loadTense(db, asked).then(rows => { store.set(asked, rows); if (rows.length && store === tense && asked === day) draw(); });
+    if (!pulses.has(day) && day <= now) {
+      const asked = day, store = pulses.set(asked, { rows: [], found: [] });
+      loadPulse(db, asked).then(rows => {
+        store.set(asked, { rows, found: [motion(rows, asked), ...tense(rows, asked)].filter(Boolean) });
+        if (rows.length && store === pulses && asked === day) draw();
+      });
     }
-    const found = [...sensors ? sensorRows(sensors, day, items) : [], ...tense.get(day) ?? []];
+    const pulse = pulses.get(day) ?? { rows: [], found: [] };
+    const found = [...sensors ? sensorRows(sensors, day, items) : [], ...pulse.found];
+    // Without the sleep times a sleeping pulse could pass for a calm one after the meal.
+    meals = sensors && !sensors.failed ? mealPulse(pulse.rows, items.filter(x => kindOf(x) === "food" && x.truth_kind === "FACT" && x.time_precision !== "day"), sensors.sleeps) : new Map();
     // First what has no time, then everything by its start.
     const timed = [...list.filter(x => x.time_precision !== "day").map(x => [Date.parse(x.start_at) / 1000, row(x)]), ...found.filter(x => x.at).map(x => [x.at, sensorRow(x)])].sort((a, b) => a[0] - b[0]);
     $("items").replaceChildren(...found.filter(x => !x.at).map(sensorRow), ...list.filter(x => x.time_precision === "day").map(row), ...timed.map(x => x[1]));
@@ -87,7 +94,7 @@ export function createCalendar({ db, onError, onChart }) {
     const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0], whole = kindOf(x) === "sleep";
     // Equal start and end: only the end is known so far.
     const time = x.time_precision === "day" ? "без часу" : x.end_at === x.start_at ? `до ${s.time}` : (whole || s.day === day ? s.time : "00:00") + (e ? `–${whole || e.day === day ? e.time : "24:00"}` : "");
-    const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x), x.carbs && `вуглеводи: ${CARBS[x.carbs][0]}`].filter(Boolean).join(" · ");
+    const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x), x.carbs && `вуглеводи: ${CARBS[x.carbs][0]}`, meals.get(x.id)].filter(Boolean).join(" · ");
     return el("li", {}, el("button", { type: "button", className: `item ${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, onclick: () => edit(x) },
       el("time", { textContent: time }), el("span", {}, el("strong", { textContent: x.title }), detail ? el("small", { textContent: detail }) : null)));
   }
