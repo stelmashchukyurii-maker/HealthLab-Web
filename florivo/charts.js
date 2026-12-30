@@ -29,12 +29,21 @@ export function createCharts({ db }) {
     $("chartPages").replaceChildren(...(data ?? []).filter(p => p.url.startsWith("https://")).map(p => el("a", { className: "plain", href: p.url, target: "_blank", rel: "noopener", textContent: p.title })));
   }
 
+  function open(nextDay, nextTab) {
+    day = nextDay > today() ? today() : nextDay;
+    tab = nextTab;
+    $("chartBox").replaceChildren();
+    $("charts").showModal();
+    load();
+    pages();
+  }
+
   const go = n => { day = shift(day, n); load(); };
   $("chartPrev").onclick = () => go(-1);
   $("chartNext").onclick = () => go(1);
   document.querySelectorAll("#charts [data-tab]").forEach(b => { b.onclick = () => { tab = b.dataset.tab; load(); }; });
   $("chartsClose").onclick = () => $("charts").close();
   // "Сон" and "Графік" open their own part, the small button opens the part that was open last.
-  document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => { tab = b.dataset.open || tab; day = today(); $("chartBox").replaceChildren(); $("charts").showModal(); load(); pages(); }; });
-  return { refresh: () => { if ($("charts").open) load(); }, close: () => $("charts").close() };
+  document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => { open(today(), b.dataset.open || tab); }; });
+  return { open, refresh: () => { if ($("charts").open) load(); }, close: () => $("charts").close() };
 }

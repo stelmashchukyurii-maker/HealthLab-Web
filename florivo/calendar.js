@@ -1,3 +1,4 @@
+import { loadSensors, sensorRows } from "./sensors.js";
 import { CARBS, TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
 
 const $ = id => document.getElementById(id);
@@ -18,8 +19,8 @@ const kindOf = x => x.kind || FROM_CATEGORY[x.category] || "note";
 const groupOf = x => GROUP[x.category] || "note";
 const amountOf = x => x.amount === null ? "" : `${String(Number(x.amount)).replace(".", ",")}${x.unit ? ` ${x.unit}` : ""}`;
 
-export function createCalendar({ db, onError }) {
-  let day = today(), items = [], loads = 0, editing = null;
+export function createCalendar({ db, onError, onChart }) {
+  let day = today(), items = [], sensors = null, loads = 0, editing = null;
 
   const gridStart = () => {
     const first = `${day.slice(0, 7)}-01`;
@@ -36,6 +37,7 @@ export function createCalendar({ db, onError }) {
   async function load() {
     const turn = ++loads, start = gridStart();
     draw();
+    loadSensors(db, start, shift(start, 41)).then(found => { if (turn === loads) { sensors = found; draw(); } });
     const { data, error } = await db.from("hl_timeline_item").select(FIELDS).eq("status", "ACTIVE").is("deleted_at", null)
       .gte("start_at", toUtc(shift(start, -1), "00:00")).lt("start_at", toUtc(shift(start, 42), "00:00")).order("start_at").limit(1000);
     if (turn !== loads) return;
@@ -67,20 +69,32 @@ export function createCalendar({ db, onError }) {
 
     $("dayName").textContent = say(day, { weekday: "long", day: "numeric", month: "long" });
     const list = on(day).sort((a, b) => (b.time_precision === "day") - (a.time_precision === "day"));
-    $("items").replaceChildren(...list.map(row));
-    if (!list.length) $("items").append(el("li", { className: "none", textContent: "На цей день записів немає." }));
+    const found = sensors ? sensorRows(sensors, day, items) : [];
+    // First what has no time, then everything by its start.
+    const timed = [...list.filter(x => x.time_precision !== "day").map(x => [Date.parse(x.start_at) / 1000, row(x)]), ...found.filter(x => x.at).map(x => [x.at, sensorRow(x)])].sort((a, b) => a[0] - b[0]);
+    $("items").replaceChildren(...found.filter(x => !x.at).map(sensorRow), ...list.filter(x => x.time_precision === "day").map(row), ...timed.map(x => x[1]));
+    if (!list.length && !found.length) $("items").append(el("li", { className: "none", textContent: "На цей день записів немає." }));
   }
 
   function row(x) {
-    const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0];
+    const s = local(x.start_at), e = x.end_at && local(x.end_at), kind = KINDS[kindOf(x)][0], whole = kindOf(x) === "sleep";
     // Equal start and end: only the end is known so far.
-    const time = x.time_precision === "day" ? "без часу" : x.end_at === x.start_at ? `до ${s.time}` : (s.day === day ? s.time : "00:00") + (e ? `–${e.day === day ? e.time : "24:00"}` : "");
+    const time = x.time_precision === "day" ? "без часу" : x.end_at === x.start_at ? `до ${s.time}` : (whole || s.day === day ? s.time : "00:00") + (e ? `–${whole || e.day === day ? e.time : "24:00"}` : "");
     const detail = [TRUTH[x.truth_kind], kind.toLowerCase() === x.title.toLowerCase() ? null : kind, amountOf(x), x.carbs && `вуглеводи: ${CARBS[x.carbs][0]}`].filter(Boolean).join(" · ");
     return el("li", {}, el("button", { type: "button", className: `item ${groupOf(x)} ${x.truth_kind === "PLAN" ? "plan" : ""}`, onclick: () => edit(x) },
       el("time", { textContent: time }), el("span", {}, el("strong", { textContent: x.title }), detail ? el("small", { textContent: detail }) : null)));
   }
 
-  function edit(x) {
+  function sensorRow(x) {
+    if (x.note) return el("li", { className: "sensorNote", textContent: x.note });
+    return el("li", { className: "sensor" },
+      el("button", { type: "button", className: "item", onclick: () => onChart(x.day, x.tab) },
+        el("time", { textContent: x.time }), el("span", {}, el("strong", { textContent: x.title }), el("small", { textContent: x.detail }))),
+      x.fix ? el("button", { type: "button", className: "fix", textContent: "Виправити", onclick: () => edit(null, x.fix) }) : null);
+  }
+
+  // `found` is a sleep from the gadget: saved with corrected times it becomes the person's own entry and replaces the gadget's row.
+  function edit(x, found) {
     editing = x;
     const f = $("editForm").elements, timed = x && x.time_precision !== "day";
     $("editTitle").textContent = x ? "Запис" : "Новий запис";
@@ -91,10 +105,11 @@ export function createCalendar({ db, onError }) {
     f.amount.value = x?.amount == null ? "" : String(Number(x.amount)).replace(".", ",");
     f.unit.value = x?.unit ?? "";
     f.carbs.value = x?.carbs ?? "";
+    if (found) { f.title.value = "Сон"; f.kind.value = "sleep"; f.truth.value = "FACT"; }
     showCarbs();
-    f.date.value = x ? local(x.start_at).day : day;
-    f.start.value = timed ? local(x.start_at).time : !x && day === today() ? local(Date.now()).time : "";
-    f.end.value = x?.end_at ? local(x.end_at).time : "";
+    f.date.value = found ? local(found.from * 1000).day : x ? local(x.start_at).day : day;
+    f.start.value = found ? local(found.from * 1000).time : timed ? local(x.start_at).time : !x && day === today() ? local(Date.now()).time : "";
+    f.end.value = found ? local(found.to * 1000).time : x?.end_at ? local(x.end_at).time : "";
     $("remove").hidden = !x;
     $("editError").textContent = "";
     $("editor").showModal();
@@ -137,7 +152,7 @@ export function createCalendar({ db, onError }) {
       amount, unit: amount === null ? null : f.unit.value.trim() || null, carbs: hasCarbs(kind) && f.carbs.value || null, start_at: at,
       end_at: end && end !== start ? toUtc(end < start ? shift(date, 1) : date, end) : null, time_precision: start ? "stated" : "day",
     });
-    if (saved) { day = date; load(); }
+    if (saved) { day = kind === "sleep" && end && end < start ? shift(date, 1) : date; load(); }
   }
 
   async function remove() {

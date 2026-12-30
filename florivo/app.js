@@ -3,7 +3,7 @@ import { createCharts } from "./charts.js";
 import { createChat } from "./chat.js";
 import { createMealTimer } from "./timer.js";
 
-const VERSION = "1.5.2";
+const VERSION = "1.6.0";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 
@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const db = window.supabase.createClient(URL_BASE, KEY);
 const onError = text => { $("banner").textContent = text; $("banner").hidden = !text; };
 
-const calendar = createCalendar({ db, onError });
+const calendar = createCalendar({ db, onError, onChart: (day, tab) => charts.open(day, tab) });
 const openDay = day => { show("calendar"); calendar.open(day); };
 const timer = createMealTimer({ db, box: $("mealTimer"), onOpen: openDay });
 const chat = createChat({ db, url: URL_BASE, key: KEY, onError, onSaved: () => { calendar.load(); timer.load(); }, openDay });
