@@ -4,7 +4,7 @@ import { createChat } from "./chat.js";
 import { createPush } from "./push.js";
 import { createMealTimer } from "./timer.js";
 
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 

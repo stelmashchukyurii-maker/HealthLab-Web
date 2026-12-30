@@ -125,6 +125,7 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .sensor .item { flex: 1; min-width: 0; background: none; }
 .sensor strong::before { content: "⌚"; margin-right: 6px; font-weight: 400; }
 .sensor .fix { flex: none; padding: 0 12px; color: var(--c); font-size: 13px; }
+.sensor.tense { --c: #f0b45c; border-color: #5a4524; border-left-color: var(--c); background: #2a2114; }
 .sensorNote { color: var(--quiet); font-size: 14px; padding: 4px 2px; }
 .item small { color: var(--quiet); font-size: 13px; }
 .foot { text-align: center; color: var(--quiet); font-size: 13px; margin-top: 16px; }

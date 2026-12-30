@@ -1,4 +1,5 @@
 import { loadSensors, sensorRows } from "./sensors.js";
+import { loadTense } from "./tense.js";
 import { CARBS, TZ, el, local, say, shift, shiftMonth, today, toUtc } from "./time.js";
 
 const $ = id => document.getElementById(id);
@@ -20,7 +21,7 @@ const groupOf = x => GROUP[x.category] || "note";
 const amountOf = x => x.amount === null ? "" : `${String(Number(x.amount)).replace(".", ",")}${x.unit ? ` ${x.unit}` : ""}`;
 
 export function createCalendar({ db, onError, onChart }) {
-  let day = today(), items = [], sensors = null, loads = 0, editing = null;
+  let day = today(), items = [], sensors = null, tense = new Map(), loads = 0, editing = null;
 
   const gridStart = () => {
     const first = `${day.slice(0, 7)}-01`;
@@ -36,6 +37,7 @@ export function createCalendar({ db, onError, onChart }) {
 
   async function load() {
     const turn = ++loads, start = gridStart();
+    tense = new Map();
     draw();
     loadSensors(db, start, shift(start, 41)).then(found => { if (turn === loads) { sensors = found; draw(); } });
     const { data, error } = await db.from("hl_timeline_item").select(FIELDS).eq("status", "ACTIVE").is("deleted_at", null)
@@ -69,7 +71,12 @@ export function createCalendar({ db, onError, onChart }) {
 
     $("dayName").textContent = say(day, { weekday: "long", day: "numeric", month: "long" });
     const list = on(day).sort((a, b) => (b.time_precision === "day") - (a.time_precision === "day"));
-    const found = sensors ? sensorRows(sensors, day, items) : [];
+    // The pulse of one day is large, so it is fetched for the open day only.
+    if (!tense.has(day) && day <= now) {
+      const asked = day, store = tense.set(asked, []);
+      loadTense(db, asked).then(rows => { store.set(asked, rows); if (rows.length && store === tense && asked === day) draw(); });
+    }
+    const found = [...sensors ? sensorRows(sensors, day, items) : [], ...tense.get(day) ?? []];
     // First what has no time, then everything by its start.
     const timed = [...list.filter(x => x.time_precision !== "day").map(x => [Date.parse(x.start_at) / 1000, row(x)]), ...found.filter(x => x.at).map(x => [x.at, sensorRow(x)])].sort((a, b) => a[0] - b[0]);
     $("items").replaceChildren(...found.filter(x => !x.at).map(sensorRow), ...list.filter(x => x.time_precision === "day").map(row), ...timed.map(x => x[1]));
@@ -87,7 +94,7 @@ export function createCalendar({ db, onError, onChart }) {
 
   function sensorRow(x) {
     if (x.note) return el("li", { className: "sensorNote", textContent: x.note });
-    return el("li", { className: "sensor" },
+    return el("li", { className: x.tense ? "sensor tense" : "sensor" },
       el("button", { type: "button", className: "item", onclick: () => onChart(x.day, x.tab) },
         el("time", { textContent: x.time }), el("span", {}, el("strong", { textContent: x.title }), el("small", { textContent: x.detail }))),
       x.fix ? el("button", { type: "button", className: "fix", textContent: "Виправити", onclick: () => edit(null, x.fix) }) : null);
