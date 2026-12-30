@@ -1,9 +1,10 @@
 import { createCalendar } from "./calendar.js";
 import { createCharts } from "./charts.js";
 import { createChat } from "./chat.js";
+import { createPush } from "./push.js";
 import { createMealTimer } from "./timer.js";
 
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const URL_BASE = "https://ttvlgfzvgjcbomdlddbn.supabase.co";
 const KEY = "sb_publishable_30IrLFbkHE4cPXmu-hJoQA_u_sFSg3Y"; // public by design: rows are protected by the signed-in user
 
@@ -14,6 +15,7 @@ const onError = text => { $("banner").textContent = text; $("banner").hidden = !
 const calendar = createCalendar({ db, onError, onChart: (day, tab) => charts.open(day, tab) });
 const openDay = day => { show("calendar"); calendar.open(day); };
 const timer = createMealTimer({ db, box: $("mealTimer"), onOpen: openDay });
+const push = createPush({ db, url: URL_BASE, key: KEY, button: $("bell"), onError });
 const chat = createChat({ db, url: URL_BASE, key: KEY, onError, onSaved: () => { calendar.load(); timer.load(); }, openDay });
 
 const charts = createCharts({ db });
@@ -36,11 +38,12 @@ function signedIn(session) {
   if (!user) { charts.close(); timer.clear(); return chat.clear(); }
   show(localStorage.getItem("florivo-view") === "calendar" ? "calendar" : "chat");
   chat.load();
+  push.load();
 }
 
 document.querySelectorAll(".version").forEach(x => { x.textContent = `SpekiAndi ${VERSION}`; });
 document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => show(b.dataset.view); });
-$("signOut").onclick = () => db.auth.signOut({ scope: "local" });
+$("signOut").onclick = async () => { await push.leave(); await db.auth.signOut({ scope: "local" }); };
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
   $("loginStatus").textContent = "Надсилаю…";

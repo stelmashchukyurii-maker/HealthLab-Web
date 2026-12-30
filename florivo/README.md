@@ -11,5 +11,6 @@ Chat and calendar in one app. What is written in the chat is stored by the `flor
 - The «Сон» tab (`sleep.js`) shows every sleep of a day from `hl_sleep_v1`, counted hourly by our own algorithm from WHOOP, over pulse and movement. A row runs from 15:00 to 15:00.
 - `sensors.js` adds rows from the gadgets to the calendar: each sleep (`hl_sleep_v1`) on its day of waking and one line about the night (`garmin_morning_night_v1`). They are only read, never stored in `hl_timeline_item`. The person's own sleep entry with a start and an end replaces the gadget's row it overlaps.
 - The strip at the top of the chat (`timer.js`) counts from the newest meal in `hl_timeline_item`, fills with colour for 4 hours with a mark at each, then only the time since the meal stays until the next one (24 hours at most).
+- The bell at the top of the chat turns on the day's notifications (`push.js`, shown by `sw.js`): a tense stretch, or WHOOP gone silent. Server part: HealthLab repository, `deployment/candidates/hl-day-alert-v1`.
 - The older app in `florivo-chat/` is separate and unchanged.
 - Chrome counts this address as part of the older dashboard at the site root when that one is installed (its scope is the whole site), and then offers to open the dashboard instead of installing SpekiAndi. Install SpekiAndi first, or remove the dashboard's icon before.

@@ -36,6 +36,8 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .top { position: relative; display: grid; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
 .top .version { text-align: center; color: var(--quiet); font-size: 12px; }
 .top .icon { position: absolute; right: 8px; top: -2px; color: var(--accent); }
+.top #bell { right: 52px; }
+#bell[aria-pressed="true"] path:first-child { fill: currentColor; }
 .quick { position: absolute; left: 8px; display: flex; }
 .quick button { padding: 0 8px; font-size: 13px; color: var(--accent); }
 .top svg { width: 18px; height: 18px; }
