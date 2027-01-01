@@ -8,9 +8,10 @@ const HOUR = 3600;
 // The simple view keeps the list and leaves the curves to the detailed one.
 export async function sleepCharts(db, day, simple) {
   const isToday = day === today();
-  const [found, signals] = await Promise.all([
+  const [found, signals, night] = await Promise.all([
     db.from("hl_sleep_v1").select("night_date,sleeps,data_until").in("night_date", isToday ? [day, shift(day, 1)] : [day]).order("night_date"),
     db.from("hl_signal_day_v1").select("day,signal,points").in("day", [shift(day, -1), day]).eq("source", "whoop").in("signal", ["heart_rate", "movement"]).in("method", ["MEAN_5M", "MEAN_ABS_DIFF_5M"]).order("day"),
+    db.from("garmin_morning_night_v1").select("sleep_score").eq("night_date", day).maybeSingle(),
   ]);
   const error = found.error || signals.error;
   if (error) throw new Error(error.message);
@@ -26,6 +27,8 @@ export async function sleepCharts(db, day, simple) {
   const line = signal => [{ source: "whoop", points: signals.data.filter(x => x.signal === signal).flatMap(x => x.points) }];
   const byDay = ([a, b]) => { const h = Number(local((a + b) * 500).time.slice(0, 2)); return h >= 9 && h < 21; };
   const on = s => local(s[0] * 1000).day, date = d => `${d.slice(8)}.${d.slice(5, 7)}`;
+  // Garmin scores only the night, so the score stands on the longest sleep.
+  const main = sleeps.reduce((a, b) => b[1] - b[0] > a[1] - a[0] ? b : a), score = night.data?.sleep_score ?? null;
   const minutes = s => Math.round((s[1] - s[0]) / 60);
 
   const charts = [
@@ -33,7 +36,7 @@ export async function sleepCharts(db, day, simple) {
       el("div", { className: "chartHead" }, el("span", { textContent: "Разом за добу" }), el("output", { textContent: `близько ${hours(Math.round(sleeps.reduce((n, s) => n + minutes(s), 0) / 5) * 5)}` })),
       el("ol", { className: "sleeps" }, ...sleeps.map(s => el("li", {},
         el("strong", { textContent: open(s) ? `з ${clock(s[0])}` : `${clock(s[0])} – ${clock(s[1])}` }), el("span", { textContent: open(s) ? `вже ${hours(minutes(s))}` : hours(minutes(s)) }),
-        el("small", { textContent: `${byDay(s) ? `Удень${on(s) === day ? "" : ` ${date(on(s))}`}, ймовірно` : "Уночі"}${open(s) ? ", ще триває?" : ""}` }), el("small", { textContent: `пульс ${Math.round(s[2])}` }))))),
+        el("small", { textContent: `${byDay(s) ? `Удень${on(s) === day ? "" : ` ${date(on(s))}`}, ймовірно` : "Уночі"}${open(s) ? ", ще триває?" : ""}` }), el("small", { textContent: `${s === main && score !== null ? `оцінка ${Number(score)}, ` : ""}пульс ${Math.round(s[2])}` }))))),
     plot({ ...axis, name: "Пульс", unit: " уд/хв", lines: line("heart_rate"), height: 130 }),
     plot({ ...axis, name: "Рух руки", lines: line("movement"), min: 0, step: 0.01, scale: false, height: 80, number: v => v < 0.003 ? "спокій" : "рух" }),
     el("p", { className: "none" }, `Синє тло: сон. Час може відрізнятися приблизно на 10 хв. Удень спокійне лежання може виглядати як сон. Графік оновлюється щогодини, дані WHOOP є до ${clock(until)}${isToday && local(until * 1000).day !== day ? ` ${date(local(until * 1000).day)}` : ""}.`),

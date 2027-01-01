@@ -6,7 +6,7 @@ import { el, say, shift, today } from "./time.js";
 // The screens «Ніч», «День» and «Місяць», each in two ways. Simple: a conclusion in words and large numbers beside their
 // usual level. Detailed: one time axis where buttons choose the signal.
 
-const NIGHT = "night_date,sleep_minutes,deep_minutes,light_minutes,rem_minutes,awake_minutes,hrv_night,resting_heart_rate,night_average,night_minimum";
+const NIGHT = "night_date,sleep_score,sleep_minutes,deep_minutes,light_minutes,rem_minutes,awake_minutes,hrv_night,resting_heart_rate,night_average,night_minimum";
 const num = v => v === null || v === undefined ? null : Number(v);
 const fetched = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const quantile = (v, p) => { const s = [...v].sort((a, b) => a - b), k = (s.length - 1) * p, i = Math.floor(k); return s[i] + ((s[i + 1] ?? s[i]) - s[i]) * (k - i); };
@@ -16,21 +16,22 @@ const values = (nights, field) => nights.map(n => num(n[field])).filter(v => v !
 const usual = (nights, field) => { const v = values(nights, field); return v.length < 7 ? null : [0.1, 0.25, 0.75, 0.9].map(p => Math.round(quantile(v, p))); };
 const off = (v, u) => v === null || !u ? 0 : v < u[0] ? -2 : v < u[1] ? -1 : v > u[3] ? 2 : v > u[2] ? 1 : 0;
 
-const METRICS = [
-  { field: "hrv_night", name: "HRV", tile: "HRV уночі", unit: " мс", good: 1, words: ["HRV % нижче", "HRV % вище"] },
-  { field: "resting_heart_rate", name: "пульс спокою", tile: "Пульс спокою", unit: "", good: -1, words: ["пульс спокою % нижчий", "пульс спокою % вищий"] },
-  { field: "night_average", name: "середній кисень", tile: "Кисень, середній", unit: "%", good: 1, words: ["середній кисень % нижчий", "середній кисень % вищий"] },
-  // The minimum is often one stray measurement, so it is shown but judged by nobody.
-  { field: "night_minimum", name: "найнижчий кисень", tile: "Кисень, найнижчий", unit: "%", good: 1, single: true },
-];
+// What the simple screens show, in the words of a newcomer. good: 1 when more is better, -1 when less is, 0 when neither.
+// "words" make the sentence at the top: % is the place for "трохи".
+const MEASURES = {
+  sleep_score: { name: "Оцінка сну", good: 1, step: 20, min: 0, max: 100, about: "Garmin оцінює ніч від 0 до 100: скільки ви спали, які були фази і наскільки спокійно." },
+  sleep_minutes: { name: "Тривалість сну", good: 1, say: hours, by: 60, min: 0, step: 2, words: ["сон % коротший", "сон % довший"], about: "Скільки ви справді спали, без пробуджень." },
+  rem_minutes: { name: "REM", good: 1, say: hours, color: "#9887ef", about: "Фаза сновидінь, важлива для пам’яті та емоцій. Її більше під ранок, тому короткий сон забирає її першою." },
+  deep_minutes: { name: "Глибокий", good: 1, say: hours, color: "#338ced", about: "Фаза, у якій тіло відновлюється найбільше. Переважно буває в першій половині ночі." },
+  light_minutes: { name: "Легкий", good: 0, say: hours, color: "#00a888", about: "Займає найбільшу частину ночі. Коли його забагато, бракує глибокого сну або REM." },
+  awake_minutes: { name: "Без сну", good: -1, say: hours, color: "#d28e05", about: "Пробудження серед ночі. Короткі бувають у кожного." },
+  hrv_night: { name: "HRV", good: 1, unit: " мс", words: ["HRV % нижче", "HRV % вище"], about: "Наскільки різняться проміжки між ударами серця. Порівнюйте лише зі своїм звичним: вище зазвичай означає кращий відпочинок." },
+  resting_heart_rate: { name: "Пульс спокою", good: -1, step: 5, words: ["пульс спокою % нижчий", "пульс спокою % вищий"], about: "Ударів за хвилину, коли ви відпочиваєте. Нижчий за звичний зазвичай означає кращий відпочинок." },
+  night_average: { name: "Кисень", good: 1, unit: "%", min: 90, max: 100, words: ["кисень % нижчий", "кисень % вищий"], about: "Середній кисень у крові за ніч, за оцінкою годинника. Одиничні падіння часто є помилкою заміру." },
+};
 
 // The shares of sleep that Garmin itself calls ideal. Its answer gives the same percentages for every night. Time awake has none.
-const PHASES = [
-  ["rem_minutes", "REM", "#9887ef", 21, 31],
-  ["deep_minutes", "Глибокий", "#338ced", 16, 33],
-  ["light_minutes", "Легкий", "#00a888", 30, 64],
-  ["awake_minutes", "Без сну", "#d28e05"],
-];
+const IDEAL = { rem_minutes: [21, 31], deep_minutes: [16, 33], light_minutes: [30, 64] };
 const ENOUGH = 460;
 const capital = t => t[0].toUpperCase() + t.slice(1);
 const list = a => a.length > 1 ? `${a.slice(0, -1).join(", ")} і ${a.at(-1)}` : a[0];
@@ -40,53 +41,77 @@ const note = textContent => el("p", { className: "none", textContent });
 function tile(name, value, unit, state, text, warn) {
   return el("li", { className: warn ? "off" : "" }, name, el("strong", {}, String(value), el("small", { textContent: unit })), state ? el("b", { textContent: state }) : null, text ? el("span", { textContent: text }) : null);
 }
-const STATE = { "-2": "нижче, ніж завжди", "-1": "трохи нижче", 0: "як завжди", 1: "трохи вище", 2: "вище, ніж завжди" };
-const range = u => u[1] === u[2] ? `звично ${u[1]}` : `звично ${u[1]}–${u[2]}`;
-const metricTile = (m, v, u) => m.single ? tile(m.tile, Math.round(v), m.unit, "", "часто це один замір") : tile(m.tile, Math.round(v), m.unit, u ? STATE[off(v, u)] : "", u ? range(u) : "", off(v, u) * m.good === -2);
+const MORE = ["більше", "менше"], UP = ["вище", "нижче"];
+const text = (m, v) => m.say ? m.say(Math.round(v)) : `${Math.round(v)}${m.unit ?? ""}`;
+const small = name => /^(HRV|REM)/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+// Garmin's own steps for the score.
+const grade = v => v >= 90 ? "відмінно" : v >= 80 ? "добре" : v >= 60 ? "посередньо" : "погано";
 
-function phases(n) {
-  return el("ul", { className: "phases" }, ...PHASES.filter(([field]) => num(n[field]) !== null).map(([field, name, color, low, high]) => {
-    const minutes = num(n[field]), share = minutes / n.sleep_minutes * 100, ideal = low && [low, high].map(p => hours(Math.round(n.sleep_minutes * p / 100)));
-    const mark = el("i"), fill = el("i"), frame = low ? el("u") : null;
-    mark.style.background = color;
-    fill.style.cssText = `width:${Math.min(100, share)}%;background:${color}`;
-    if (frame) frame.style.cssText = `left:${low}%;width:${high - low}%`;
-    const state = !low ? "" : Math.round(share) < low ? "замало" : Math.round(share) > high ? "забагато" : "якраз";
-    return el("li", { className: low && Math.round(share) < low / 2 ? "off" : "" }, el("strong", {}, mark, name), el("span", { textContent: low ? `${Math.round(share)}%` : "" }), el("b", { textContent: hours(minutes) }),
-      el("div", { className: "track", ariaHidden: "true" }, fill, frame), low ? el("small", { textContent: `${state}, ідеально ${ideal[0]} – ${ideal[1]}` }) : null);
-  }));
+// The last 7 nights against the ones before them: -1 worse, 1 better, 0 as usual, null when there are too few nights.
+// "moved" says only whether the number went up or down.
+function week(nights, day, field) {
+  const border = shift(day, -6), now = values(nights.filter(n => n.night_date >= border), field), u = usual(nights.filter(n => n.night_date < border), field);
+  if (now.length < 3 || !u) return null;
+  const typical = median(now), moved = typical < u[1] ? -1 : typical > u[2] ? 1 : 0;
+  return { typical, moved, better: moved * MEASURES[field].good };
 }
 
-function simpleNight(n, past, sleep, battery) {
-  const out = [], far = [], near = [], same = [];
-  const add = (field, name, words, v) => {
-    const u = usual(past, field), o = off(v, u);
-    if (v === null || !u) return;
-    if (Math.abs(o) === 2) far.push(words[o > 0 ? 1 : 0].replace("% ", ""));
-    else if (o) near.push(words[o > 0 ? 1 : 0].replace("%", "трохи"));
-    else same.push(name);
-  };
-  if (n?.sleep_minutes) {
-    const deep = num(n.deep_minutes);
-    add("sleep_minutes", "тривалість сну", ["сон % коротший", "сон % довший"], n.sleep_minutes);
-    if (deep !== null && deep / n.sleep_minutes < 0.08) far.unshift(deep ? `глибокого сну лише ${hours(deep)}` : "глибокого сну не було");
+// One number opened by a touch: this night, 7 and 30 nights, a word on the direction, and what the number means.
+function detail(nights, day, field) {
+  const m = MEASURES[field], own = nights.find(n => n.night_date === day), w = week(nights, day, field), month = values(nights, field);
+  const facts = [["Ця ніч", num(own?.[field])], ["7 днів", median(values(nights.filter(n => n.night_date >= shift(day, -6)), field))], ["30 днів", median(month)]].filter(f => f[1] !== null);
+  const trend = !w ? "Для порівняння ще замало ночей." : !w.moved ? "Останні 7 ночей такі, як завжди." : !m.good ? `Останні 7 ночей ${(m.say ? MORE : UP)[w.moved > 0 ? 0 : 1]}, ніж раніше.` : w.better > 0 ? "Останні 7 ночей краще, ніж раніше." : "Останні 7 ночей гірше, ніж раніше.";
+  const first = shift(day, -29), index = d => Math.round((Date.parse(d) - Date.parse(first)) / 86400000), name = i => say(shift(first, i), { day: "numeric", month: "numeric" }), by = m.by ?? 1;
+  const since = nights.find(n => num(n[field]) !== null)?.night_date ?? first;
+  const chart = month.length > 2 && plot({ name: `30 днів${m.by ? ", годин" : m.color ? ", хвилин" : ""}`, from: -0.6, to: 29.6, ticks: [2, 11, 20, 29].map(i => [i, name(i)]), label: name, height: 120, bars: m.min === 0 || Boolean(m.color), min: m.color ? 0 : m.min, max: m.max, step: m.color ? 60 : m.step,
+    number: v => text(m, v * by), lines: [{ source: "garmin", points: nights.map(n => [index(n.night_date), num(n[field]) === null ? null : num(n[field]) / by]) }] });
+  return el("div", { className: "detail" }, el("dl", { className: "facts" }, ...facts.map(([a, v]) => el("div", {}, el("dt", { textContent: a }), el("dd", { textContent: text(m, v) })))),
+    el("p", { className: w?.better < 0 ? "worse" : "trend", textContent: trend }), chart || null, since > first ? el("p", { textContent: `Дані є від ${say(since, { day: "numeric", month: "long" })}.` }) : null, el("p", { textContent: m.about }));
+}
+
+// A row is a button; one is open at a time, and it stays open when the day changes.
+let opened = "";
+function rows(nights, day, list) {
+  const box = el("ul", { className: "rows" });
+  const show = () => box.replaceChildren(...list.map(r => el("li", { className: r.warn ? "off" : "" },
+    el("button", { type: "button", ariaExpanded: String(opened === r.field), onclick: () => { opened = opened === r.field ? "" : r.field; show(); box.querySelector('[aria-expanded="true"]')?.focus({ preventScroll: true }); } },
+      el("strong", {}, r.color ? Object.assign(el("i"), { style: `background:${r.color}` }) : null, r.name), el("b", { textContent: r.value }), r.track ?? null, el("small", { textContent: r.note })),
+    opened === r.field ? detail(nights, day, r.field) : null)));
+  show();
+  return box;
+}
+
+function track(field, share) {
+  const [low, high] = IDEAL[field] ?? [], fill = el("i"), frame = low ? el("u") : null;
+  fill.style.cssText = `width:${Math.min(100, share)}%;background:${MEASURES[field].color}`;
+  if (frame) frame.style.cssText = `left:${low}%;width:${high - low}%`;
+  return el("span", { className: "track", ariaHidden: "true" }, fill, frame);
+}
+
+function simpleNight(n, past, sleep, day) {
+  if (!n?.sleep_minutes) return [verdict(sleep ? `Спали близько ${hours(Math.round((sleep[1] - sleep[0]) / 300) * 5)}` : "Сну за цю ніч ще немає", sleep && `WHOOP: з ${clock(sleep[0])} до ${clock(sleep[1])}.`, "Garmin ще не прислав сну за цю ніч: оцінка й фази з’являться після синхронізації Garmin Connect.")];
+  const nights = [...past, n], far = [], near = [], list1 = [], total = n.sleep_minutes, deep = num(n.deep_minutes);
+  if (deep !== null && deep / total < 0.08) far.push(deep ? `глибокого сну лише ${hours(deep)}` : "глибокого сну не було");
+  for (const field of ["sleep_score", "sleep_minutes", "rem_minutes", "deep_minutes", "light_minutes", "awake_minutes", "hrv_night", "resting_heart_rate", "night_average"]) {
+    const m = MEASURES[field], v = num(n[field]), u = usual(past, field), o = off(v, u);
+    if (v === null) continue;
+    if (o && m.words) (Math.abs(o) === 2 ? far : near).push(m.words[o > 0 ? 1 : 0].replace(/% /, Math.abs(o) === 2 ? "" : "трохи "));
+    const r = { field, name: m.name, color: m.color, value: text(m, v) };
+    if (field === "sleep_score") Object.assign(r, { value: `${v} зі 100`, note: grade(v), warn: v < 60 });
+    else if (m.color) {
+      const share = v / total * 100, ideal = IDEAL[field], p = Math.round(share);
+      r.track = track(field, share);
+      r.note = ideal ? `${p < ideal[0] ? "замало" : p > ideal[1] ? "забагато" : "якраз"}, ідеально ${ideal.map(x => hours(Math.round(total * x / 100))).join(" – ")}` : u ? `звично ${hours(u[1])} – ${hours(u[2])}` : "";
+      r.warn = ideal && p < ideal[0] / 2;
+    } else {
+      const state = !u ? "" : !o ? "як завжди" : `${Math.abs(o) === 1 ? "трохи " : ""}${(m.say ? MORE : UP)[o > 0 ? 0 : 1]}, ніж завжди`;
+      r.note = field === "sleep_minutes" ? [state, `ідеально від ${hours(ENOUGH)}`].filter(Boolean).join(", ") : [state, u && `звично ${u[1] === u[2] ? u[1] : `${u[1]}–${u[2]}`}`].filter(Boolean).join(", ");
+      r.warn = o * m.good === -2;
+    }
+    list1.push(r);
   }
-  for (const m of METRICS) if (!m.single) add(m.field, m.name, m.words, num(n?.[m.field]));
-  // With no Garmin night yet there is only the length of sleep from WHOOP.
-  if (!n?.sleep_minutes) out.push(verdict(sleep ? `Спали близько ${hours(Math.round((sleep[1] - sleep[0]) / 300) * 5)}` : "Сну за цю ніч ще немає", sleep && `WHOOP: з ${clock(sleep[0])} до ${clock(sleep[1])}.`, "Garmin ще не прислав сну за цю ніч: етапи, HRV і кисень з’являться після синхронізації Garmin Connect."));
-  else out.push(verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди",
-    near.length + far.length > 2 || near.length ? `Порівняно зі звичним: ${list([...far.slice(2), ...near])}.` : "", same.length && `Як завжди: ${list(same)}.`));
-  if (n?.sleep_minutes) {
-    const u = usual(past, "sleep_minutes");
-    out.push(el("div", {}, el("div", { className: "chartHead" }, el("span", { textContent: "Сон за Garmin" }), el("output", { textContent: hours(n.sleep_minutes) })),
-      el("p", { textContent: [u && `звично ${hours(u[1])} – ${hours(u[2])}`, `ідеально від ${hours(ENOUGH)}`].filter(Boolean).join(", ") })), phases(n));
-  }
-  const tiles = METRICS.filter(m => num(n?.[m.field]) !== null).map(m => metricTile(m, num(n[m.field]), usual(past, m.field)));
-  const charge = sleep && battery.filter(p => p[0] >= sleep[0] && p[0] <= sleep[1] + 3600);
-  if (charge?.length) tiles.push(tile("Body Battery на ранок", Math.max(...charge.map(p => p[1])), "", "", `спочатку було ${charge[0][1]}`));
-  if (tiles.length) out.push(el("ul", { className: "tiles" }, ...tiles));
-  if (n?.sleep_minutes) out.push(note("Біла рамка: скільки етапу має бути для ідеальної ночі, за мірками Garmin. «Звично»: середина ваших останніх 30 ночей."));
-  return out;
+  return [verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди", near.length || far.length > 2 ? `Порівняно зі звичним: ${list([...far.slice(2), ...near])}.` : ""),
+    note("Торкніться рядка, щоб побачити 7 і 30 днів."), rows(nights, day, list1), note("Біла рамка: скільки фази має бути для ідеальної ночі, за мірками Garmin.")];
 }
 
 const smooth = (points, width) => points.map(([t]) => [t, median(points.filter(p => Math.abs(p[0] - t) <= width).map(p => p[1]))]);
@@ -95,7 +120,7 @@ const chosen = {};
 let dots = false;
 
 // signals: { id: { name, draw(), facts: [[name, value], ...] } }
-function axis(screen, signals, hasDots) {
+function axis(screen, signals) {
   const ids = Object.keys(signals).filter(id => signals[id]);
   if (!ids.length) return [];
   const box = el("div"), chips = el("div", { className: "chips", role: "group", ariaLabel: "Що показати" });
@@ -127,7 +152,7 @@ export async function nightView(db, day, simple) {
   ]);
   const n = d.night, sleeps = slept.flatMap(r => r.sleeps), main = sleeps.reduce((a, b) => !a || b[1] - b[0] > a[1] - a[0] ? b : a, null);
   const something = main || n && Object.keys(n).some(k => /^(sleep_minutes|hrv_night|night_)/.test(k) && k !== "night_date" && n[k] !== null);
-  if (simple) return something ? simpleNight(n, past, main, [...d.battery]) : [];
+  if (simple) return something ? simpleNight(n, past, main, day) : [];
   // The axis covers the longest sleep with any other sleep up to 3 hours from it. Without WHOOP it follows Garmin's HRV, kept only at night.
   let from, to;
   if (main) {
@@ -187,29 +212,28 @@ export async function dayView(db, day, simple) {
 }
 
 const TREND = [
-  { field: "sleep_minutes", chip: "Сон", name: "Сон, годин", tile: "Сон", good: 1, bars: true, min: 0, max: 12, by: 60, say: hours },
-  { field: "hrv_night", chip: "HRV", name: "HRV за ніч", tile: "HRV уночі", unit: " мс", good: 1 },
-  { field: "resting_heart_rate", chip: "Пульс", name: "Пульс спокою", tile: "Пульс спокою", unit: " уд/хв", good: -1, step: 5 },
-  { field: "night_average", chip: "Кисень", name: "Середній кисень за ніч", tile: "Середній кисень", unit: "%", good: 1, min: 90, max: 100 },
-  { field: "deep_minutes", chip: "Глибокий", name: "Глибокий сон, хвилин", tile: "Глибокий сон", good: 1, min: 0, step: 20, say: hours },
+  { field: "sleep_score", chip: "Оцінка", name: "Оцінка сну", unit: "", min: 0, max: 100 },
+  { field: "sleep_minutes", chip: "Сон", name: "Сон, годин", bars: true, min: 0, max: 12, by: 60, say: hours },
+  { field: "hrv_night", chip: "HRV", name: "HRV за ніч", unit: " мс" },
+  { field: "resting_heart_rate", chip: "Пульс", name: "Пульс спокою", unit: " уд/хв", step: 5 },
+  { field: "night_average", chip: "Кисень", name: "Середній кисень за ніч", unit: "%", min: 90, max: 100 },
+  { field: "deep_minutes", chip: "Глибокий", name: "Глибокий сон, хвилин", min: 0, step: 20, say: hours },
 ];
 
 export async function trendView(db, _day, simple) {
   const data = fetched(await db.from("garmin_morning_night_v1").select(NIGHT).gte("night_date", shift(today(), -29)).order("night_date"));
   if (!data.length) return [];
   if (simple) {
-    const border = shift(today(), -6), week = data.filter(n => n.night_date >= border), before = data.filter(n => n.night_date < border);
-    const better = [], worse = [], tiles = [];
-    for (const t of TREND) {
-      const now = values(week, t.field), old = values(before, t.field), u = usual(before, t.field);
-      if (now.length < 3 || !u) continue;
-      const a = median(now), b = median(old), o = a < u[1] ? -1 : a > u[2] ? 1 : 0, text = v => t.say ? t.say(Math.round(v)) : Math.round(v);
-      if (o) (o * t.good > 0 ? better : worse).push(t.tile.replace(/^(?!HRV)./, c => c.toLowerCase()));
-      tiles.push(tile(t.tile, text(a), t.say ? "" : t.unit.trim() === "уд/хв" ? "" : t.unit, o ? t.say ? o > 0 ? "більше, ніж раніше" : "менше, ніж раніше" : o > 0 ? "вище, ніж раніше" : "нижче, ніж раніше" : "як раніше", `раніше ${text(b)}`, o * t.good < 0));
+    const day = today(), better = [], worse = [], found = [];
+    for (const field of ["sleep_score", "sleep_minutes", "deep_minutes", "rem_minutes", "hrv_night", "resting_heart_rate", "night_average"]) {
+      const m = MEASURES[field], w = week(data, day, field);
+      if (!w) continue;
+      if (w.better) (w.better > 0 ? better : worse).push(small(m.name));
+      found.push({ field, name: m.name, color: m.color, value: text(m, w.typical), warn: w.better < 0, note: w.better > 0 ? "краще, ніж раніше" : w.better < 0 ? "гірше, ніж раніше" : "як завжди" });
     }
-    if (!tiles.length) return [note("Для порівняння треба хоча б 7 попередніх ночей.")];
+    if (!found.length) return [note("Для порівняння треба хоча б 7 попередніх ночей.")];
     return [verdict(worse.length ? `Гірше, ніж раніше: ${list(worse)}` : better.length ? `Краще, ніж раніше: ${list(better)}` : "Останній тиждень як завжди", worse.length && better.length ? `Краще: ${list(better)}.` : ""),
-      el("ul", { className: "tiles" }, ...tiles), note("Типова ніч останніх 7 днів поруч із типовою ніччю трьох попередніх тижнів. За Garmin.")];
+      note("Типова ніч за останні 7 днів. Торкніться рядка, щоб побачити більше."), rows(data, day, found)];
   }
   const first = data[0].night_date, index = d => Math.round((Date.parse(d) - Date.parse(first)) / 86400000), last = index(data.at(-1).night_date);
   const name = i => say(shift(first, i), { day: "numeric", month: "numeric" }), every = Math.max(1, Math.ceil((last + 1) / 5)), ticks = [];

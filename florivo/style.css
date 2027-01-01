@@ -6,6 +6,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* A stray pinch left the screen zoomed in with its right side cut off. */
+html, body, dialog { touch-action: pan-x pan-y; }
 body { margin: 0; background: var(--ground); color: var(--text); }
 h1, h2, p, ol { margin: 0; padding: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -67,33 +69,40 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .switch { display: flex; gap: 4px; }
 .switch button { border: 1px solid var(--line); border-radius: 10px; padding: 0 clamp(6px, 2.6vw, 14px); }
 .switch button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-#chartBox { display: grid; gap: 16px; }
+#chartBox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#chartBox > .none { padding: 0; font-size: 15px; }
 #charts .mode { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 10px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; }
 .mode button { border-radius: 9px; color: var(--quiet); }
 .mode [aria-pressed="true"] { background: var(--panel); color: var(--text); font-weight: 600; }
 .verdict h3 { margin: 4px 0 6px; font-size: 26px; line-height: 1.15; color: var(--text); text-wrap: balance; }
-.verdict p { font-size: 15px; }
-.phases, .tiles { list-style: none; margin: 0; padding: 0; display: grid; }
-.phases { gap: 16px; }
-.phases li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: baseline; }
-.phases strong { font-size: 16px; color: var(--text); }
-.phases strong i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; }
-.phases b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
-.phases small { grid-column: 1 / -1; font-size: 13px; }
-.phases .track { grid-column: 1 / -1; position: relative; height: 18px; margin: 6px 0 4px; }
-.track::before { content: ""; position: absolute; inset: 4px 0; border-radius: 5px; background: var(--panel); }
+.verdict p { font-size: 16px; }
+.rows, .tiles { list-style: none; margin: 0; padding: 0; display: grid; }
+.rows { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rows li { background: var(--panel); border-radius: 12px; }
+.rows button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; width: 100%; padding: 12px 14px; text-align: left; }
+.rows strong { font-size: 17px; color: var(--text); }
+.rows strong i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 8px; }
+.rows b { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+.rows small { grid-column: 1 / -1; font-size: 15px; }
+.rows .track { grid-column: 1 / -1; display: block; position: relative; height: 18px; margin: 6px 0 4px; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--line); font-size: 15px; }
+#chartBox .detail .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.detail .trend, .detail .worse { font-size: 16px; font-weight: 600; color: var(--text); }
+.detail .worse { color: var(--warn); }
+.track::before { content: ""; position: absolute; inset: 4px 0; border-radius: 5px; background: var(--line); }
 .track i, .track u { position: absolute; }
 .track i { left: 0; top: 4px; height: 10px; min-width: 4px; border-radius: 5px; }
 .track u { top: 0; height: 18px; border: 2px solid var(--text); border-radius: 9px; }
 .tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
-.tiles li { padding: 10px 12px; border-radius: 12px; background: var(--panel); font-size: 14px; }
+.tiles li { padding: 10px 12px; border-radius: 12px; background: var(--panel); font-size: 15px; }
 .tiles strong { display: block; font-size: 26px; line-height: 1.25; color: var(--text); font-variant-numeric: tabular-nums; }
 .tiles strong small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .tiles b { display: block; font-weight: 600; color: var(--text); }
-.tiles span { font-size: 13px; }
+.tiles span { font-size: 15px; }
 .off b, .off small { color: var(--warn); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { flex: 1; border: 1px solid var(--line); border-radius: 22px; padding: 0 8px; color: var(--text); font-size: 14px; }
+.chips:has(:nth-child(6)) button { flex-basis: 30%; }
 .chips [aria-pressed="true"] { background: var(--text); color: var(--ground); font-weight: 600; }
 #chartBox .facts { grid-template-columns: 1fr 1fr; margin: 14px 0; }
 .chart .usual { fill: var(--usual); fill-opacity: .6; stroke: none; }
