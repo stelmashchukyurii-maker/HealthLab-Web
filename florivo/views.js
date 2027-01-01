@@ -64,10 +64,11 @@ function tile(name, value, unit, state, text, warn) {
 }
 // The arrow points where the number went, its colour says whether that is good. Grey: neither good nor bad. "=": as usual; a dash would read as a minus.
 function arrow(moved, better) {
-  const way = Math.sign(moved);
-  return el("span", { className: `arrow ${!way || !better ? "" : better > 0 ? "good" : "bad"}`, role: "img", textContent: way ? way > 0 ? "↑" : "↓" : "=", ariaLabel: way ? `${way > 0 ? "більше" : "менше"}${better ? better > 0 ? ", це на краще" : ", це на гірше" : ""}` : "як завжди" });
+  const way = Math.sign(moved), icon = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+  icon.append(svg("path", { d: way ? way > 0 ? "M12 20V4M5 11l7-7 7 7" : "M12 4v16M5 13l7 7 7-7" : "M5 9h14M5 16h14" }));
+  return el("span", { className: `arrow ${!way || !better ? "" : better > 0 ? "good" : "bad"}`, role: "img", ariaLabel: way ? `${way > 0 ? "більше" : "менше"}${better ? better > 0 ? ", це на краще" : ", це на гірше" : ""}` : "як завжди" }, icon);
 }
-const ARROWS = "Стрілка показує, куди змінилося число. Зелена: на краще, червона: на гірше, знак «=»: як завжди.";
+const ARROWS = "Стрілка показує, куди змінилося число. Зелена: на краще, червона в кружечку: на гірше, знак «=»: як завжди.";
 const text = (m, v) => m.say ? m.say(Math.round(v)) : `${Math.round(v)}${m.unit ?? ""}`;
 const small = name => /^(HRV|REM)/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
 // Garmin's own steps for the score.
