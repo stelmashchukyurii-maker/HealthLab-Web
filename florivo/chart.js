@@ -3,7 +3,7 @@ import { el, local, say, shift, today, toUtc } from "./time.js";
 const W = 340, LEFT = 30, RIGHT = 6, TOP = 8, BOTTOM = 18;
 const SOURCE = { garmin: ["Garmin", "var(--garmin)"], whoop: ["WHOOP", "var(--whoop)"] };
 
-function svg(tag, attributes, text) {
+export function svg(tag, attributes, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
   if (text !== undefined) node.textContent = text;

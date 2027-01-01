@@ -1,4 +1,4 @@
-import { clock, hours, loadDay, pair, plot, start } from "./chart.js";
+import { clock, hours, loadDay, pair, plot, start, svg } from "./chart.js";
 import { STILL, loadPulse, median } from "./dayPulse.js";
 import { tense } from "./tense.js";
 import { el, say, shift, today } from "./time.js";
@@ -33,6 +33,27 @@ const MEASURES = {
 // The shares of sleep that Garmin itself calls ideal. Its answer gives the same percentages for every night. Time awake has none.
 const IDEAL = { rem_minutes: [21, 31], deep_minutes: [16, 33], light_minutes: [30, 64] };
 const ENOUGH = 460;
+// Our own score of a phase: 100 inside the ideal, falling to 0 at none of it or at nothing but it.
+// Time awake has no ideal, so its score is the part of the night that was slept.
+function phaseScore(field, n) {
+  const minutes = num(n[field]), ideal = IDEAL[field];
+  if (!ideal) return Math.round(n.sleep_minutes / (n.sleep_minutes + minutes) * 100);
+  const share = Math.round(minutes / n.sleep_minutes * 100), [low, high] = ideal;
+  return Math.round(share < low ? share / low * 100 : share > high ? (100 - share) / (100 - high) * 100 : 100);
+}
+
+// A moon lit by the score: exactly that part of its disc is bright. At 100 it is the sun.
+function moon(score, size) {
+  const f = Math.max(0, Math.min(100, score)) / 100, root = svg("svg", { viewBox: "-50 -50 100 100", width: size, height: size, class: "moon", "aria-hidden": "true" });
+  if (f === 1) {
+    for (let i = 0; i < 12; i++) root.append(svg("line", { x1: 0, y1: -38, x2: 0, y2: -47, class: "ray", transform: `rotate(${i * 30})` }));
+    root.append(svg("circle", { r: 31, class: "sun" }));
+    return root;
+  }
+  root.append(svg("circle", { r: 46, class: "dark" }));
+  if (f) root.append(svg("path", { class: "lit", d: `M0 -46A46 46 0 0 1 0 46A${Math.abs(2 * f - 1) * 46} 46 0 0 ${f > 0.5 ? 1 : 0} 0 -46Z` }));
+  return root;
+}
 const capital = t => t[0].toUpperCase() + t.slice(1);
 const list = a => a.length > 1 ? `${a.slice(0, -1).join(", ")} і ${a.at(-1)}` : a[0];
 
@@ -65,22 +86,27 @@ function week(nights, day, field) {
 function detail(nights, day, field) {
   const m = MEASURES[field], own = nights.find(n => n.night_date === day), w = week(nights, day, field), month = values(nights, field);
   const facts = [["Ця ніч", num(own?.[field])], ["7 днів", median(values(nights.filter(n => n.night_date >= shift(day, -6)), field))], ["30 днів", median(month)]].filter(f => f[1] !== null);
+  const scored = !m.color ? "" : IDEAL[field] ? "Бал фази рахуємо самі: 100, коли вона в ідеальних межах Garmin, і тим менше, чим далі від них." : "Бал рахуємо самі: яку частину ночі ви справді спали.";
   const first = shift(day, -29), index = d => Math.round((Date.parse(d) - Date.parse(first)) / 86400000), name = i => say(shift(first, i), { day: "numeric", month: "numeric" }), by = m.by ?? 1;
   const since = nights.find(n => num(n[field]) !== null)?.night_date ?? first;
   const chart = month.length > 2 && plot({ name: `30 днів${m.by ? ", годин" : m.color ? ", хвилин" : ""}`, from: -0.6, to: 29.6, ticks: [2, 11, 20, 29].map(i => [i, name(i)]), label: name, height: 120, bars: m.min === 0 || Boolean(m.color), min: m.color ? 0 : m.min, max: m.max, step: m.color ? 60 : m.step,
     number: v => text(m, v * by), lines: [{ source: "garmin", points: nights.map(n => [index(n.night_date), num(n[field]) === null ? null : num(n[field]) / by]) }] });
   return el("div", { className: "detail" }, el("dl", { className: "facts" }, ...facts.map(([a, v]) => el("div", {}, el("dt", {}, a, a === "7 днів" && w ? arrow(w.moved, w.better) : null), el("dd", { textContent: text(m, v) })))),
-    w ? null : el("p", { textContent: "Для порівняння ще замало ночей." }), chart || null, since > first ? el("p", { textContent: `Дані є від ${say(since, { day: "numeric", month: "long" })}.` }) : null, el("p", { textContent: m.about }));
+    w ? null : el("p", { textContent: "Для порівняння ще замало ночей." }), chart || null, since > first ? el("p", { textContent: `Дані є від ${say(since, { day: "numeric", month: "long" })}.` }) : null, el("p", { textContent: m.about }), scored ? el("p", { textContent: scored }) : null);
 }
 
 // A row is a button; one is open at a time, and it stays open when the day changes.
 let opened = "";
-function rows(nights, day, list) {
+// Lists drawn into the same "group" share the one open row.
+function rows(nights, day, list, group = []) {
   const box = el("ul", { className: "rows" });
   const show = () => box.replaceChildren(...list.map(r => el("li", {},
-    el("button", { type: "button", ariaExpanded: String(opened === r.field), onclick: () => { opened = opened === r.field ? "" : r.field; show(); box.querySelector('[aria-expanded="true"]')?.focus({ preventScroll: true }); } },
-      el("strong", {}, r.color ? Object.assign(el("i"), { style: `background:${r.color}` }) : null, r.name), el("b", {}, r.arrow ?? null, r.value), r.track ?? null, el("small", { textContent: r.note })),
+    el("button", { type: "button", className: r.hero ? "hero" : "", ariaExpanded: String(opened === r.field), onclick: () => { opened = opened === r.field ? "" : r.field; group.forEach(f => f()); box.querySelector('[aria-expanded="true"]')?.focus({ preventScroll: true }); } },
+      ...(r.hero ? [moon(r.score, 112), el("span", {}, el("strong", { textContent: r.name }), el("b", {}, r.value, el("small", { textContent: " зі 100" })), el("small", {}, r.note, r.arrow))] : [
+        el("strong", {}, r.color ? Object.assign(el("i"), { style: `background:${r.color}` }) : null, r.name, r.length ? el("em", {}, r.arrow ?? null, r.length) : null),
+        el("b", {}, r.length ? moon(r.score, 20) : r.arrow ?? null, r.value), r.track ?? null, el("small", { textContent: r.note })])),
     opened === r.field ? detail(nights, day, r.field) : null)));
+  group.push(show);
   show();
   return box;
 }
@@ -101,10 +127,13 @@ function simpleNight(n, past, sleep, day) {
     if (v === null) continue;
     if (o && m.words) (Math.abs(o) === 2 ? far : near).push(m.words[o > 0 ? 1 : 0].replace(/% /, Math.abs(o) === 2 ? "" : "трохи "));
     const r = { field, name: m.name, color: m.color, value: text(m, v) };
-    if (field === "sleep_score") Object.assign(r, { value: `${v} зі 100`, note: grade(v), arrow: u ? arrow(o, o) : null });
+    if (field === "sleep_score") Object.assign(r, { hero: true, score: v, value: String(v), note: grade(v), arrow: u ? arrow(o, o) : null });
     else if (m.color) {
       const share = v / total * 100, ideal = IDEAL[field], p = Math.round(share);
       r.track = track(field, share);
+      r.length = r.value;
+      r.score = phaseScore(field, n);
+      r.value = String(r.score);
       r.note = ideal ? `ідеально ${ideal.map(x => hours(Math.round(total * x / 100))).join(" – ")}` : u ? `звично ${hours(u[1])} – ${hours(u[2])}` : "";
       // A phase is judged by the ideal. Above it only light sleep is a loss, because it takes the place of the others.
       const way = !ideal ? o : p < ideal[0] ? -1 : p > ideal[1] ? 1 : 0;
@@ -115,8 +144,9 @@ function simpleNight(n, past, sleep, day) {
     }
     list1.push(r);
   }
-  return [verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди", near.length || far.length > 2 ? `Порівняно зі звичним: ${list([...far.slice(2), ...near])}.` : ""),
-    note("Торкніться рядка, щоб побачити 7 і 30 днів."), rows(nights, day, list1), note(`${ARROWS} Біла рамка: скільки фази має бути для ідеальної ночі, за мірками Garmin. Фази порівняно з нею, решту зі звичним.`)];
+  const group = [], hero = list1.filter(r => r.hero);
+  return [hero.length ? rows(nights, day, hero, group) : null, verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди", near.length || far.length > 2 ? `Порівняно зі звичним: ${list([...far.slice(2), ...near])}.` : ""),
+    note("Торкніться рядка, щоб побачити 7 і 30 днів."), rows(nights, day, list1.filter(r => !r.hero), group), note(`${ARROWS} Біла рамка: скільки фази має бути для ідеальної ночі, за мірками Garmin. Місяць біля фази: її бал зі 100, повний бал позначає сонце.`)].filter(Boolean);
 }
 
 const smooth = (points, width) => points.map(([t]) => [t, median(points.filter(p => Math.abs(p[0] - t) <= width).map(p => p[1]))]);
