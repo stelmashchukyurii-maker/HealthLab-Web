@@ -20,7 +20,8 @@ const METRICS = [
   { field: "hrv_night", name: "HRV", tile: "HRV уночі", unit: " мс", good: 1, words: ["HRV % нижче", "HRV % вище"] },
   { field: "resting_heart_rate", name: "пульс спокою", tile: "Пульс спокою", unit: "", good: -1, words: ["пульс спокою % нижчий", "пульс спокою % вищий"] },
   { field: "night_average", name: "середній кисень", tile: "Кисень, середній", unit: "%", good: 1, words: ["середній кисень % нижчий", "середній кисень % вищий"] },
-  { field: "night_minimum", name: "найнижчий кисень", tile: "Кисень, найнижчий", unit: "%", good: 1, words: ["найнижчий кисень % нижчий", "найнижчий кисень % вищий"] },
+  // The minimum is often one stray measurement, so it is shown but judged by nobody.
+  { field: "night_minimum", name: "найнижчий кисень", tile: "Кисень, найнижчий", unit: "%", good: 1, single: true },
 ];
 
 // The shares of sleep that Garmin itself calls ideal. Its answer gives the same percentages for every night. Time awake has none.
@@ -41,7 +42,7 @@ function tile(name, value, unit, state, text, warn) {
 }
 const STATE = { "-2": "нижче, ніж завжди", "-1": "трохи нижче", 0: "як завжди", 1: "трохи вище", 2: "вище, ніж завжди" };
 const range = u => u[1] === u[2] ? `звично ${u[1]}` : `звично ${u[1]}–${u[2]}`;
-const metricTile = (m, v, u) => tile(m.tile, Math.round(v), m.unit, u ? STATE[off(v, u)] : "", u ? range(u) : "", off(v, u) * m.good === -2);
+const metricTile = (m, v, u) => m.single ? tile(m.tile, Math.round(v), m.unit, "", "часто це один замір") : tile(m.tile, Math.round(v), m.unit, u ? STATE[off(v, u)] : "", u ? range(u) : "", off(v, u) * m.good === -2);
 
 function phases(n) {
   return el("ul", { className: "phases" }, ...PHASES.filter(([field]) => num(n[field]) !== null).map(([field, name, color, low, high]) => {
@@ -70,7 +71,7 @@ function simpleNight(n, past, sleep, battery) {
     add("sleep_minutes", "тривалість сну", ["сон % коротший", "сон % довший"], n.sleep_minutes);
     if (deep !== null && deep / n.sleep_minutes < 0.08) far.unshift(deep ? `глибокого сну лише ${hours(deep)}` : "глибокого сну не було");
   }
-  for (const m of METRICS) add(m.field, m.name, m.words, num(n?.[m.field]));
+  for (const m of METRICS) if (!m.single) add(m.field, m.name, m.words, num(n?.[m.field]));
   // With no Garmin night yet there is only the length of sleep from WHOOP.
   if (!n?.sleep_minutes) out.push(verdict(sleep ? `Спали близько ${hours(Math.round((sleep[1] - sleep[0]) / 300) * 5)}` : "Сну за цю ніч ще немає", sleep && `WHOOP: з ${clock(sleep[0])} до ${clock(sleep[1])}.`, "Garmin ще не прислав сну за цю ніч: етапи, HRV і кисень з’являться після синхронізації Garmin Connect."));
   else out.push(verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди",
@@ -151,7 +152,7 @@ export async function nightView(db, day, simple) {
     pulse: inside([...d.nightPulse, ...d.whoopPulse]).length && { name: "Пульс", dots: true, draw: () => plot({ ...base, name: "Пульс", unit: " уд/хв", lines: lines(soft(d.nightPulse, 300), d.whoopPulse) }),
       facts: [["Garmin, середній", withUnit(mean(inside(d.nightPulse)), "")], ["WHOOP, середній", withUnit(mean(inside(d.whoopPulse)), "")], ["Пульс спокою", say1(n?.resting_heart_rate)], ["Найнижчий", at(lowest(inside(d.nightPulse)) ?? lowest(inside(d.whoopPulse)))]] },
     oxygen: inside(d.oxygen).length && { name: "Кисень", draw: () => plot({ ...base, name: "Кисень, щогодини", unit: "%", min: 90, max: 100, steps: 3600, gap: 3600, lines: [{ source: "garmin", points: d.oxygen }] }),
-      facts: [["Середній", say1(n?.night_average, "%")], ["Найнижчий", say1(n?.night_minimum, "%")], ["Звично найнижчий", u("night_minimum") && `${u("night_minimum")[1]}–${u("night_minimum")[2]}%`]] },
+      facts: [["Середній", say1(n?.night_average, "%")], ["Найнижчий", say1(n?.night_minimum, "%")], ["Звично, середній", u("night_average") && `${u("night_average")[1]}–${u("night_average")[2]}%`]] },
     battery: inside(d.battery).length && { name: "Заряд", draw: () => plot({ ...base, name: "Body Battery", min: 0, max: 100, lines: [{ source: "garmin", points: d.battery }] }),
       facts: [["На початку", withUnit(inside(d.battery)[0][1], "")], ["Під кінець", withUnit(inside(d.battery).at(-1)[1], "")]] },
   };
@@ -189,7 +190,7 @@ const TREND = [
   { field: "sleep_minutes", chip: "Сон", name: "Сон, годин", tile: "Сон", good: 1, bars: true, min: 0, max: 12, by: 60, say: hours },
   { field: "hrv_night", chip: "HRV", name: "HRV за ніч", tile: "HRV уночі", unit: " мс", good: 1 },
   { field: "resting_heart_rate", chip: "Пульс", name: "Пульс спокою", tile: "Пульс спокою", unit: " уд/хв", good: -1, step: 5 },
-  { field: "night_minimum", chip: "Кисень", name: "Найнижча сатурація", tile: "Найнижчий кисень", unit: "%", good: 1, min: 80, max: 100 },
+  { field: "night_average", chip: "Кисень", name: "Середній кисень за ніч", tile: "Середній кисень", unit: "%", good: 1, min: 90, max: 100 },
   { field: "deep_minutes", chip: "Глибокий", name: "Глибокий сон, хвилин", tile: "Глибокий сон", good: 1, min: 0, step: 20, say: hours },
 ];
 

@@ -155,6 +155,7 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .sensor { --c: #6fd6d6; display: flex; border: 1px solid #24505a; border-left: 4px solid var(--c); border-radius: 10px; background: #10242d; }
 .sensor .item { flex: 1; min-width: 0; background: none; }
 .sensor strong::before { content: "⌚"; margin-right: 6px; font-weight: 400; }
+.sensor.asked strong::before { content: "📝"; }
 .sensor .fix { flex: none; padding: 0 12px; color: var(--c); font-size: 13px; }
 .sensor.tense { --c: #f0b45c; border-color: #5a4524; border-left-color: var(--c); background: #2a2114; }
 .sensorNote { color: var(--quiet); font-size: 14px; padding: 4px 2px; }

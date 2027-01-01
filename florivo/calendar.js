@@ -101,7 +101,7 @@ export function createCalendar({ db, onError, onChart }) {
 
   function sensorRow(x) {
     if (x.note) return el("li", { className: "sensorNote", textContent: x.note });
-    return el("li", { className: x.tense ? "sensor tense" : "sensor" },
+    return el("li", { className: x.tense ? "sensor tense" : x.asked ? "sensor asked" : "sensor" },
       el("button", { type: "button", className: "item", onclick: () => onChart(x.day, x.tab) },
         el("time", { textContent: x.time }), el("span", {}, el("strong", { textContent: x.title }), el("small", { textContent: x.detail }))),
       x.fix ? el("button", { type: "button", className: "fix", textContent: "Виправити", onclick: () => edit(null, x.fix) }) : null);
