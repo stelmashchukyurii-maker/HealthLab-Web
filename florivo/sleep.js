@@ -5,7 +5,8 @@ const HOUR = 3600;
 
 // All sleeps from 15:00 the day before to 15:00 of this day, found by our own algorithm from WHOOP.
 // Today also shows what came after 15:00, which the table already counts to tomorrow.
-export async function sleepCharts(db, day) {
+// The simple view keeps the list and leaves the curves to the detailed one.
+export async function sleepCharts(db, day, simple) {
   const isToday = day === today();
   const [found, signals] = await Promise.all([
     db.from("hl_sleep_v1").select("night_date,sleeps,data_until").in("night_date", isToday ? [day, shift(day, 1)] : [day]).order("night_date"),
@@ -27,7 +28,7 @@ export async function sleepCharts(db, day) {
   const on = s => local(s[0] * 1000).day, date = d => `${d.slice(8)}.${d.slice(5, 7)}`;
   const minutes = s => Math.round((s[1] - s[0]) / 60);
 
-  return [
+  const charts = [
     el("div", {},
       el("div", { className: "chartHead" }, el("span", { textContent: "Разом за добу" }), el("output", { textContent: `близько ${hours(Math.round(sleeps.reduce((n, s) => n + minutes(s), 0) / 5) * 5)}` })),
       el("ol", { className: "sleeps" }, ...sleeps.map(s => el("li", {},
@@ -37,4 +38,5 @@ export async function sleepCharts(db, day) {
     plot({ ...axis, name: "Рух руки", lines: line("movement"), min: 0, step: 0.01, scale: false, height: 80, number: v => v < 0.003 ? "спокій" : "рух" }),
     el("p", { className: "none" }, `Синє тло: сон. Час може відрізнятися приблизно на 10 хв. Удень спокійне лежання може виглядати як сон. Графік оновлюється щогодини, дані WHOOP є до ${clock(until)}${isToday && local(until * 1000).day !== day ? ` ${date(local(until * 1000).day)}` : ""}.`),
   ].filter(Boolean);
+  return simple ? charts.slice(0, 1) : charts;
 }

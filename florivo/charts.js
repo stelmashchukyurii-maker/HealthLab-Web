@@ -1,12 +1,12 @@
-import { dayCharts, loadDay, nightCharts, trendCharts } from "./chart.js";
 import { sleepCharts } from "./sleep.js";
 import { el, say, shift, today } from "./time.js";
+import { dayView, nightView, trendView } from "./views.js";
 
 const $ = id => document.getElementById(id);
 
 // The screen behind the small button at the top of the chat. It reads fresh data each time it is opened.
 export function createCharts({ db }) {
-  let day = today(), tab = "sleep", request = 0;
+  let day = today(), tab = "sleep", request = 0, simple = localStorage.getItem("florivo-charts") !== "detailed";
 
   async function load() {
     const mine = ++request;
@@ -14,9 +14,10 @@ export function createCharts({ db }) {
     $("chartDays").hidden = tab === "trend";
     $("chartNext").disabled = day >= today();
     document.querySelectorAll("#charts [data-tab]").forEach(b => { b.ariaPressed = String(b.dataset.tab === tab); });
+    document.querySelectorAll("#charts [data-mode]").forEach(b => { b.ariaPressed = String((b.dataset.mode === "simple") === simple); });
     let content;
     try {
-      const charts = tab === "sleep" ? await sleepCharts(db, day) : tab === "trend" ? await trendCharts(db) : (tab === "night" ? nightCharts : dayCharts)(await loadDay(db, day));
+      const charts = await { sleep: sleepCharts, night: nightView, day: dayView, trend: trendView }[tab](db, day, simple);
       content = charts.length ? charts : [el("p", { className: "none", textContent: tab === "sleep" ? day === today() ? "Снів за цю добу ще не знайдено. Відкрийте HealthLab на телефоні, щоб надійшли дані WHOOP." : "Для цієї доби снів у базі немає." : tab === "night" ? "За цю ніч даних ще немає. Відкрийте Garmin Connect, щоб годинник синхронізувався." : "Даних ще немає." })];
     } catch (error) {
       content = [el("p", { className: "none", textContent: `Графіки не завантажилися: ${error.message}` })];
@@ -42,6 +43,7 @@ export function createCharts({ db }) {
   $("chartPrev").onclick = () => go(-1);
   $("chartNext").onclick = () => go(1);
   document.querySelectorAll("#charts [data-tab]").forEach(b => { b.onclick = () => { tab = b.dataset.tab; load(); }; });
+  document.querySelectorAll("#charts [data-mode]").forEach(b => { b.onclick = () => { simple = b.dataset.mode === "simple"; localStorage.setItem("florivo-charts", b.dataset.mode); load(); }; });
   $("chartsClose").onclick = () => $("charts").close();
   // "Сон" and "Графік" open their own part, the small button opens the part that was open last.
   document.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => { open(today(), b.dataset.open || tab); }; });

@@ -30,6 +30,6 @@ export function tense(rows, day) {
   }
   return out.filter(s => s.to - s.from >= SHORTEST).map(s => {
     const low = Math.round(Math.min(...s.hr)), high = Math.round(Math.max(...s.hr));
-    return { at: s.from, time: `${clock(s.from)}–${clock(s.to)}`, title: "Напружений відрізок", detail: `WHOOP · рука в спокої, пульс ${low === high ? low : `${low}–${high}`}, уночі ${Math.round(night)}`, day, tab: "day", tense: true };
+    return { at: s.from, time: `${clock(s.from)}–${clock(s.to)}`, title: "Напружений відрізок", detail: `WHOOP · рука в спокої, пульс ${low === high ? low : `${low}–${high}`}, уночі ${Math.round(night)}`, day, tab: "day", tense: true, minutes: Math.round((s.to - s.from) / 60) };
   });
 }
