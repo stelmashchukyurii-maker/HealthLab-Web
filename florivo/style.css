@@ -99,11 +99,12 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--line); font-size: 17px; }
 #chartBox .detail .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .arrow { margin: 0 7px; font-weight: 800; color: var(--quiet); }
-.chart .arrow svg { display: inline-block; width: .95em; height: .95em; vertical-align: -.1em; stroke-width: 4; touch-action: auto; }
-.arrow.good { color: #3ddc97; }
-/* Worse also differs in shape, not by colour alone. */
-.arrow.bad { color: #1a0705; }
-.chart .arrow.bad svg { background: #ff8075; border-radius: 50%; padding: 3px; width: 1.25em; height: 1.25em; vertical-align: -.22em; }
+.chart .arrow svg { display: inline-block; width: 1.25em; height: 1.25em; padding: 3px; vertical-align: -.22em; stroke-width: 4; border-radius: 50%; touch-action: auto; }
+/* Red and green also differ in lightness and in the colour of the arrow itself. */
+.arrow.good { color: #04150d; }
+.arrow.bad { color: #fff; }
+.chart .arrow.good svg { background: #3ddc97; }
+.chart .arrow.bad svg { background: #d93a3f; }
 .track::before { content: ""; position: absolute; inset: 4px 0; border-radius: 5px; background: var(--line); }
 .track i, .track u { position: absolute; }
 .track i { left: 0; top: 4px; height: 10px; min-width: 4px; border-radius: 5px; }

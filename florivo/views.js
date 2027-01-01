@@ -62,25 +62,33 @@ const note = textContent => el("p", { className: "none", textContent });
 function tile(name, value, unit, state, text, warn) {
   return el("li", { className: warn ? "off" : "" }, name, el("strong", {}, String(value), el("small", { textContent: unit })), state ? el("b", { textContent: state }) : null, text ? el("span", { textContent: text }) : null);
 }
-// The arrow points where the number went, its colour says whether that is good. Grey: neither good nor bad. "=": as usual; a dash would read as a minus.
+// The arrow points where the number went, its colour says whether that is good. Grey: neither good nor bad. "=": the same number; a dash would read as a minus.
 function arrow(moved, better) {
   const way = Math.sign(moved), icon = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
   icon.append(svg("path", { d: way ? way > 0 ? "M12 20V4M5 11l7-7 7 7" : "M12 4v16M5 13l7 7 7-7" : "M5 9h14M5 16h14" }));
-  return el("span", { className: `arrow ${!way || !better ? "" : better > 0 ? "good" : "bad"}`, role: "img", ariaLabel: way ? `${way > 0 ? "більше" : "менше"}${better ? better > 0 ? ", це на краще" : ", це на гірше" : ""}` : "як завжди" }, icon);
+  return el("span", { className: `arrow ${!way || !better ? "" : better > 0 ? "good" : "bad"}`, role: "img", ariaLabel: way ? `${way > 0 ? "більше" : "менше"}${better ? better > 0 ? ", це на краще" : ", це на гірше" : ""}` : "без змін" }, icon);
 }
-const ARROWS = "Стрілка показує, куди змінилося число. Зелена: на краще, червона в кружечку: на гірше, знак «=»: як завжди.";
+const ARROWS = "Зелена стрілка: стало краще. Червона: стало гірше. Знак «=»: число те саме.";
 const text = (m, v) => m.say ? m.say(Math.round(v)) : `${Math.round(v)}${m.unit ?? ""}`;
 const small = name => /^(HRV|REM)/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
 // Garmin's own steps for the score.
 const grade = v => v >= 90 ? "відмінно" : v >= 80 ? "добре" : v >= 60 ? "посередньо" : "погано";
 
+// An arrow from one value to another. "total" is the sleep that a phase is a share of.
+// More of a phase is good up to its ideal. Light sleep is good only inside it, so a change within it is neither.
+function change(field, before, v, total) {
+  const m = MEASURES[field], ideal = IDEAL[field];
+  if (before === null || before === undefined) return null;
+  const way = text(m, before) === text(m, v) ? 0 : Math.sign(v - before), share = ideal ? Math.round(v / total * 100) : 0;
+  return arrow(way, way * (!ideal ? m.good : share > ideal[1] ? -1 : share < ideal[0] ? 1 : m.good));
+}
+
 // The last 7 nights against the ones before them: -1 worse, 1 better, 0 as usual, null when there are too few nights.
-// "moved" says only whether the number went up or down.
 function week(nights, day, field) {
   const border = shift(day, -6), now = values(nights.filter(n => n.night_date >= border), field), u = usual(nights.filter(n => n.night_date < border), field);
   if (now.length < 3 || !u) return null;
-  const typical = median(now), moved = typical < u[1] ? -1 : typical > u[2] ? 1 : 0;
-  return { typical, before: median(values(nights.filter(n => n.night_date < border), field)), moved, better: moved * MEASURES[field].good };
+  const typical = median(now), better = (typical < u[1] ? -1 : typical > u[2] ? 1 : 0) * MEASURES[field].good;
+  return { typical, before: median(values(nights.filter(n => n.night_date < border), field)), better };
 }
 
 // One number opened by a touch: this night, 7 and 30 nights, a word on the direction, and what the number means.
@@ -92,7 +100,7 @@ function detail(nights, day, field) {
   const since = nights.find(n => num(n[field]) !== null)?.night_date ?? first;
   const chart = month.length > 2 && plot({ name: `30 днів${m.by ? ", годин" : m.color ? ", хвилин" : ""}`, from: -0.6, to: 29.6, ticks: [2, 11, 20, 29].map(i => [i, name(i)]), label: name, height: 120, bars: m.min === 0 || Boolean(m.color), min: m.color ? 0 : m.min, max: m.max, step: m.color ? 60 : m.step,
     number: v => text(m, v * by), lines: [{ source: "garmin", points: nights.map(n => [index(n.night_date), num(n[field]) === null ? null : num(n[field]) / by]) }] });
-  return el("div", { className: "detail" }, el("dl", { className: "facts" }, ...facts.map(([a, v]) => el("div", {}, el("dt", {}, a, a === "7 днів" && w ? arrow(w.moved, w.better) : null), el("dd", { textContent: text(m, v) })))),
+  return el("div", { className: "detail" }, el("dl", { className: "facts" }, ...facts.map(([a, v]) => el("div", {}, el("dt", {}, a, a === "7 днів" && w ? change(field, w.before, w.typical, median(values(nights.filter(n => n.night_date >= shift(day, -6)), "sleep_minutes"))) : null), el("dd", { textContent: text(m, v) })))),
     w ? null : el("p", { textContent: "Для порівняння ще замало ночей." }), chart || null, since > first ? el("p", { textContent: `Дані є від ${say(since, { day: "numeric", month: "long" })}.` }) : null, el("p", { textContent: m.about }), scored ? el("p", { textContent: scored }) : null);
 }
 
@@ -127,27 +135,23 @@ function simpleNight(n, past, sleep, day) {
     const m = MEASURES[field], v = num(n[field]), u = usual(past, field), o = off(v, u);
     if (v === null) continue;
     if (o && m.words) (Math.abs(o) === 2 ? far : near).push(m.words[o > 0 ? 1 : 0].replace(/% /, Math.abs(o) === 2 ? "" : "трохи "));
-    const r = { field, name: m.name, color: m.color, value: text(m, v) };
-    if (field === "sleep_score") Object.assign(r, { hero: true, score: v, value: String(v), note: grade(v), arrow: u ? arrow(o, o) : null });
+    const last = past.findLast(x => num(x[field]) !== null), r = { field, name: m.name, color: m.color, value: text(m, v), arrow: last ? change(field, num(last[field]), v, total) : null };
+    if (field === "sleep_score") Object.assign(r, { hero: true, score: v, value: String(v), note: grade(v) });
     else if (m.color) {
-      const share = v / total * 100, ideal = IDEAL[field], p = Math.round(share);
+      const share = v / total * 100, ideal = IDEAL[field];
       r.track = track(field, share);
       r.length = r.value;
       r.score = phaseScore(field, n);
       r.value = String(r.score);
       r.note = ideal ? `ідеально ${ideal.map(x => hours(Math.round(total * x / 100))).join(" – ")}` : u ? `звично ${hours(u[1])} – ${hours(u[2])}` : "";
-      // A phase is judged by the ideal. Above it only light sleep is a loss, because it takes the place of the others.
-      const way = !ideal ? o : p < ideal[0] ? -1 : p > ideal[1] ? 1 : 0;
-      r.arrow = ideal || u ? arrow(way, !ideal ? way * m.good : way < 0 || field === "light_minutes" ? -Math.abs(way) : 0) : null;
     } else {
       r.note = field === "sleep_minutes" ? `ідеально від ${hours(ENOUGH)}` : u ? `звично ${u[1] === u[2] ? u[1] : `${u[1]}–${u[2]}`}` : "";
-      r.arrow = u ? arrow(o, o * m.good) : null;
     }
     list1.push(r);
   }
   const group = [], hero = list1.filter(r => r.hero);
   return [hero.length ? rows(nights, day, hero, group) : null, verdict(far.length ? capital(list(far.slice(0, 2))) : near.length ? "Ніч майже як завжди" : "Ніч як завжди", near.length || far.length > 2 ? `Порівняно зі звичним: ${list([...far.slice(2), ...near])}.` : ""),
-    note("Торкніться рядка, щоб побачити 7 і 30 днів."), rows(nights, day, list1.filter(r => !r.hero), group), note(`${ARROWS} Біла рамка: скільки фази має бути для ідеальної ночі, за мірками Garmin. Місяць біля фази: її бал зі 100, повний бал позначає сонце.`)].filter(Boolean);
+    note("Стрілка порівнює з попередньою ніччю. Торкніться рядка, щоб побачити 7 і 30 днів."), rows(nights, day, list1.filter(r => !r.hero), group), note(`${ARROWS} Біла рамка: скільки фази має бути для ідеальної ночі, за мірками Garmin. Місяць біля фази: її бал зі 100, повний бал позначає сонце.`)].filter(Boolean);
 }
 
 const smooth = (points, width) => points.map(([t]) => [t, median(points.filter(p => Math.abs(p[0] - t) <= width).map(p => p[1]))]);
@@ -265,11 +269,11 @@ export async function trendView(db, _day, simple) {
       const m = MEASURES[field], w = week(data, day, field);
       if (!w) continue;
       if (w.better) (w.better > 0 ? better : worse).push(small(m.name));
-      found.push({ field, name: m.name, color: m.color, value: text(m, w.typical), arrow: arrow(w.moved, w.better), note: `раніше ${text(m, w.before)}` });
+      found.push({ field, name: m.name, color: m.color, value: text(m, w.typical), arrow: change(field, w.before, w.typical, ENOUGH), note: `раніше ${text(m, w.before)}` });
     }
     if (!found.length) return [note("Для порівняння треба хоча б 7 попередніх ночей.")];
-    return [verdict(worse.length ? `Гірше, ніж раніше: ${list(worse)}` : better.length ? `Краще, ніж раніше: ${list(better)}` : "Останній тиждень як завжди", worse.length && better.length ? `Краще: ${list(better)}.` : ""),
-      note("Типова ніч за останні 7 днів. Торкніться рядка, щоб побачити більше."), rows(data, day, found), note(ARROWS)];
+    return [verdict(worse.length ? `Помітно гірше: ${list(worse)}` : better.length ? `Помітно краще: ${list(better)}` : "За тиждень без помітних змін", worse.length && better.length ? `Помітно краще: ${list(better)}.` : ""),
+      note("Типова ніч за останні 7 днів. Стрілка порівнює з попередніми ночами. Торкніться рядка, щоб побачити більше."), rows(data, day, found), note(ARROWS)];
   }
   const first = data[0].night_date, index = d => Math.round((Date.parse(d) - Date.parse(first)) / 86400000), last = index(data.at(-1).night_date);
   const name = i => say(shift(first, i), { day: "numeric", month: "numeric" }), every = Math.max(1, Math.ceil((last + 1) / 5)), ticks = [];
