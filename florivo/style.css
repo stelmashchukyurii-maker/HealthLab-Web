@@ -87,8 +87,9 @@ input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 
 .rows .track { grid-column: 1 / -1; display: block; position: relative; height: 18px; margin: 6px 0 4px; }
 .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--line); font-size: 15px; }
 #chartBox .detail .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.detail .trend, .detail .worse { font-size: 16px; font-weight: 600; color: var(--text); }
-.detail .worse { color: var(--warn); }
+.arrow { margin: 0 7px; font-weight: 700; color: var(--quiet); }
+.arrow.good { color: #3ddc97; }
+.arrow.bad { color: #ff6b61; }
 .track::before { content: ""; position: absolute; inset: 4px 0; border-radius: 5px; background: var(--line); }
 .track i, .track u { position: absolute; }
 .track i { left: 0; top: 4px; height: 10px; min-width: 4px; border-radius: 5px; }
